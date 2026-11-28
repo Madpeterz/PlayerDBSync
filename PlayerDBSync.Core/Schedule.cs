@@ -17,6 +17,9 @@ namespace PlayerDBSync
 
         // The PlayerDB Houses folder is checked more often, every 8 s, so a house seen in game reaches the site's map soon.
         public static readonly TimeSpan HouseSyncInterval = TimeSpan.FromSeconds(8);
+
+        // The PlayerDB ForSale folder (landforsale.dat, the housing board as last read) every 3 min.
+        public static readonly TimeSpan ForSaleSyncInterval = TimeSpan.FromMinutes(3);
         public static readonly TimeSpan IgnoreListInterval = TimeSpan.FromMinutes(15);
         public static readonly TimeSpan UploadInterval = TimeSpan.FromSeconds(30);
 

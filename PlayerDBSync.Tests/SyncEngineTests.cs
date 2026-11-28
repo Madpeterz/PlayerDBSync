@@ -117,6 +117,31 @@ namespace PlayerDBSync.Tests
         }
 
         [Fact]
+        public async Task UploadsPlayerDbHousesForSaleEvery3Minutes()
+        {
+            var forSale = Path.Combine(_playerDb.Path, "ForSale");
+            Directory.CreateDirectory(forSale);
+            File.WriteAllText(Path.Combine(forSale, "landforsale.dat"),
+                "{ addon_version = \"3.0.1\", time = \"1795905152\", update = \"full\", count = 1, listings = { { kind = \"Thatched Farmhouse\", size = 24, seller = \"Deathrunner\", price_gold = 48000, sextant = { deg_lat = 13, min_lat = 30, sec_lat = 56, latitude = \"S\", deg_long = 11, min_long = 37, sec_long = 58, longitude = \"W\", }, }, }, }");
+            File.WriteAllText(Path.Combine(forSale, "_files.dat"), "{ \"PlayerDB/ForSale/landforsale.dat\", }");
+            File.WriteAllText(Path.Combine(forSale, "empty.keep"), "");
+            var engine = Engine();
+
+            var (problem, firstRuns) = engine.Start(Input(), false, false);
+            await firstRuns;
+
+            Assert.Null(problem);
+            var request = Assert.Single(_server.Requests, r => r.Path == "/api/forsale");
+            Assert.Null(request.Rejection);
+            Assert.Contains("seller = \"Deathrunner\"", Assert.Single(request.Blobs.Select(System.Text.Encoding.UTF8.GetString)));
+            Assert.Contains(_log, line => line.StartsWith("For sale: Uploaded"));
+            Assert.Contains(_log, line => line == "For sale: watching " + forSale + " (checking every 3 min)");
+            Assert.Equal("landforsale.dat", Assert.Single(engine.Settings.ForSaleSyncedFiles).Key);
+            var job = Assert.Single(engine.Jobs, j => j.Name == "For sale");
+            Assert.Equal(TimeSpan.FromMinutes(3), job.NextWait());
+        }
+
+        [Fact]
         public async Task UploadsRaidsDbInstancesToTheirOwnEndpoint()
         {
             var instances = Path.Combine(_raidsDb.Path, "Instances");

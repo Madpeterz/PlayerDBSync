@@ -27,6 +27,7 @@ namespace PlayerDBSync.Tests
         [Theory]
         [InlineData("/api/players")]
         [InlineData("/api/houses")]
+        [InlineData("/api/forsale")]
         [InlineData("/api/regrades")]
         [InlineData("/api/raids")]
         [InlineData("/api/inventory")]

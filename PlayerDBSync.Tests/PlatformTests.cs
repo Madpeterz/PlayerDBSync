@@ -130,9 +130,16 @@ namespace PlayerDBSync.Tests
         [Fact]
         public void TheAreaSurvivesTheSettingsFile()
         {
-            var json = System.Text.Json.JsonSerializer.Serialize(new AppSettings { CaptureArea = new CaptureArea(1, 2, 3, 4) });
-            Assert.Equal(new CaptureArea(1, 2, 3, 4), System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json)!.CaptureArea);
+            // As AppSettings.Save writes it and AppSettings.Load reads it.
+            var json = System.Text.Json.JsonSerializer.Serialize(
+                new AppSettings { CaptureArea = new CaptureArea(1, 2, 3, 4), DemoOcrSize = "3440x1440" },
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            var loaded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json)!;
+            Assert.Equal(new CaptureArea(1, 2, 3, 4), loaded.CaptureArea);
+            Assert.Equal(new ScreenSize(3440, 1440), DemoOcr.SizeFrom(loaded.DemoOcrSize));
             Assert.DoesNotContain("Right", json);
+            // The whole desktop is saved as no area, and loads as that.
+            Assert.Null(System.Text.Json.JsonSerializer.Deserialize<AppSettings>(System.Text.Json.JsonSerializer.Serialize(new AppSettings()))!.CaptureArea);
         }
 
         [Fact]
