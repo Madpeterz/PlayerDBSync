@@ -587,7 +587,7 @@ namespace PlayerDBSync
                                     LogFromThread("Screenshot: no raid is recording in current.dat, naming it after the current time");
                                     name = RaidScreenshot.FileStamp(DateTime.UtcNow);
                                 }
-                                var path = RaidScreenshot.NextPath(name, request.Value.Number, request.Value.Reason);
+                                var path = RaidScreenshot.NextPath(name, request.Value.Number, request.Value.Reason, request.Value.Seconds);
                                 RaidScreenshot.SaveWebp(image, path);
                                 LogFromThread($"Screenshot saved: {path}");
                             }

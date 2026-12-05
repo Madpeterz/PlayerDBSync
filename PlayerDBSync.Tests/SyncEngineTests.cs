@@ -238,7 +238,7 @@ namespace PlayerDBSync.Tests
             var capture = new FakeCapture(1920, 1080);
             var engine = Engine(capture);
             var raids = Path.Combine(_raidsDb.Path, "Raids");
-            File.WriteAllText(Path.Combine(raids, "request.sht"), "{\n    raid_started = \"1792312031\",\n    id = \"1792312031-2\",\n    reason = \"end\",\n}\n");
+            File.WriteAllText(Path.Combine(raids, "request.sht"), "{\n    raid_started = \"1792312031\",\n    id = \"1792312031-2\",\n    reason = \"end\",\n    raid_seconds = \"754\",\n}\n");
 
             var (_, firstRuns) = engine.Start(Input(_raidsDb.Path), raidScreenshots: true, demoOcrScreenshots: false);
             await firstRuns;
@@ -246,14 +246,14 @@ namespace PlayerDBSync.Tests
             // The watcher checks every 2 s, saves the picture and removes the request. (The upload that follows is on
             // the 30 s schedule the window's timer drives, and is the uploader's own tests' business.)
             Assert.True(await WaitFor(() => !File.Exists(Path.Combine(raids, "request.sht"))), "the request was never answered:\n" + string.Join('\n', _log));
-            var saved = Path.Combine(RaidScreenshot.OutputFolder, "2026-10-18_08-27-11-2-end.webp");
+            var saved = Path.Combine(RaidScreenshot.OutputFolder, "2026-10-18_08-27-11-2-end-t754.webp");
             Assert.True(File.Exists(saved));
             using (var codec = SKCodec.Create(saved))
             {
                 Assert.Equal((1920, 1080), (codec.Info.Width, codec.Info.Height));
             }
             Assert.True(capture.Captures >= 1);
-            Assert.Contains(_log, line => line.Contains("2026-10-18_08-27-11-2-end.webp"));
+            Assert.Contains(_log, line => line.Contains("2026-10-18_08-27-11-2-end-t754.webp"));
         }
 
         [Fact]

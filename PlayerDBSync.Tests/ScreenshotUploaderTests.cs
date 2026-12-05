@@ -47,6 +47,8 @@ namespace PlayerDBSync.Tests
             Assert.Equal("2026-10-17_19-07-20", RaidStart);
             Assert.True(FakePlayerDbServer.IsRaidImageName($"{RaidStart}-1.webp"));
             Assert.True(FakePlayerDbServer.IsRaidImageName($"{RaidStart}-12-end.webp"));
+            Assert.True(FakePlayerDbServer.IsRaidImageName($"{RaidStart}-12-end-t754.webp"));
+            Assert.True(FakePlayerDbServer.IsRaidImageName($"{RaidStart}-3-t0.webp"));
         }
 
         [Fact]
@@ -86,7 +88,7 @@ namespace PlayerDBSync.Tests
 
             Assert.Equal((1, (string?)null), result);
             Assert.Equal(["holiday.webp"], _folder.Files());
-            Assert.Contains("Server rejected holiday.webp: not named <raid start>-<n>[-<reason>].webp (will retry when the file changes)", _log);
+            Assert.Contains("Server rejected holiday.webp: not named <raid start>-<n>[-<reason>][-t<seconds>].webp (will retry when the file changes)", _log);
 
             // Left alone until it changes.
             Assert.Equal((0, (string?)null), await UploadNextAsync());

@@ -81,7 +81,7 @@ namespace PlayerDBSync.Tests
         };
 
         // RaidImageStore::NAME_PATTERN, and its number of up to 6 digits
-        public const string RaidImageNamePattern = @"^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})-(\d+)(?:-([a-z0-9]{1,20}))?\.webp$";
+        public const string RaidImageNamePattern = @"^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})-(\d+)(?:-(?!t\d+(?:-|\.))([a-z0-9]{1,20}))?(?:-t(\d{1,6}))?\.webp$";
 
         // DemoOcrQueue::PART, one sextant coordinate: parseSextant takes two, by a comma or not
         public const string SextantPartPattern = @"([NSEW])?\s*(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2})\s*[""″]\s*([NSEW])?";
@@ -343,7 +343,7 @@ namespace PlayerDBSync.Tests
             {
                 case EndpointKind.RaidImages:
                     var names = request.Strings("names");
-                    var rejected = names.Where(n => !IsRaidImageName(n)).Select(n => new { name = n, reason = "not named <raid start>-<n>[-<reason>].webp" }).ToList();
+                    var rejected = names.Where(n => !IsRaidImageName(n)).Select(n => new { name = n, reason = "not named <raid start>-<n>[-<reason>][-t<seconds>].webp" }).ToList();
                     var added = names.Count - rejected.Count;
                     return Reply.Json(new { images = names.Count, added, known = 0, rejected }, added == 0 ? 422 : 200);
 

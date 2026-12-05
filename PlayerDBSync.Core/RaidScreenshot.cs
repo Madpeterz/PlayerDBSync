@@ -37,16 +37,20 @@ namespace PlayerDBSync
         private static readonly Regex RequestIdPattern = new(@"\bid\s*=\s*""\d+-(\d+)""");
         // ...and why it was taken: reason = "end", (letters and digits only, as it goes into the file name)
         private static readonly Regex RequestReasonPattern = new(@"\breason\s*=\s*""([A-Za-z0-9]{1,20})""");
+        // A reason the server would read as the seconds suffix instead ("t5"), so it's left off.
+        private static readonly Regex SecondsLikeReason = new(@"^t\d+$");
+        // ...and how far into the raid, in whole seconds: raid_seconds = "754", (up to 6 digits, as the server takes)
+        private static readonly Regex RequestSecondsPattern = new(@"\braid_seconds\s*=\s*""?(\d{1,6})\b");
 
         /// <summary>True if the addon is asking for a screenshot.</summary>
         public static bool HasRequest(string raidsFolder) => File.Exists(Path.Combine(raidsFolder, RequestFile));
 
         /// <summary>
-        ///  What request.sht says about the screenshot: the raid's start as a file stamp, the screenshot's number and
-        ///  the reason (lower case), each null if it doesn't say. Null if the request can't be read yet or isn't fully
-        ///  written (no closing brace).
+        ///  What request.sht says about the screenshot: the raid's start as a file stamp, the screenshot's number,
+        ///  the reason (lower case) and the seconds into the raid, each null if it doesn't say. Null if the request
+        ///  can't be read yet or isn't fully written (no closing brace).
         /// </summary>
-        public static (string? RaidStart, int? Number, string? Reason)? ReadRequest(string raidsFolder)
+        public static (string? RaidStart, int? Number, string? Reason, int? Seconds)? ReadRequest(string raidsFolder)
         {
             var text = FileHelper.ReadShared(Path.Combine(raidsFolder, RequestFile));
             if (text == null || !text.TrimEnd().EndsWith('}'))
@@ -60,8 +64,15 @@ namespace PlayerDBSync
                 ? FileStamp(DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime)
                 : null;
             int? number = id.Success && int.TryParse(id.Groups[1].Value, out var n) && n > 0 ? n : null;
-            var reason = RequestReasonPattern.Match(text);
-            return (raidStart, number, reason.Success ? reason.Groups[1].Value.ToLowerInvariant() : null);
+            var reasonMatch = RequestReasonPattern.Match(text);
+            var reason = reasonMatch.Success ? reasonMatch.Groups[1].Value.ToLowerInvariant() : null;
+            if (reason != null && SecondsLikeReason.IsMatch(reason))
+            {
+                reason = null;
+            }
+            var secondsMatch = RequestSecondsPattern.Match(text);
+            int? seconds = secondsMatch.Success && int.TryParse(secondsMatch.Groups[1].Value, out var s) ? s : null;
+            return (raidStart, number, reason, seconds);
         }
 
         /// <summary>
@@ -93,13 +104,13 @@ namespace PlayerDBSync
         public static string FileStamp(DateTime time) => time.ToUniversalTime().ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
 
         /// <summary>
-        ///  "&lt;baseName&gt;-N-&lt;reason&gt;.webp" in <see cref="OutputFolder"/>, or "&lt;baseName&gt;-N.webp" with no reason.
-        ///  N is <paramref name="number"/> when the request gives one (a file already there is the same request again,
+        ///  "&lt;baseName&gt;-N-&lt;reason&gt;-t&lt;seconds&gt;.webp" in <see cref="OutputFolder"/>, the reason and seconds
+        ///  each left off when not given ("&lt;baseName&gt;-N.webp" with neither). N is <paramref name="number"/> when the request gives one (a file already there is the same request again,
         ///  so it's replaced); otherwise the next number with no file, whatever its reason, counting from 1. Uploaded
         ///  images are deleted, so the last number used for the raid is kept in <see cref="LastNumberFile"/>; otherwise
         ///  a new screenshot would take the number of one just uploaded.
         /// </summary>
-        public static string NextPath(string baseName, int? number = null, string? reason = null)
+        public static string NextPath(string baseName, int? number = null, string? reason = null, int? seconds = null)
         {
             Directory.CreateDirectory(OutputFolder);
             int last = LastNumber(baseName);
@@ -108,7 +119,8 @@ namespace PlayerDBSync
             {
                 n++;
             }
-            var path = Path.Combine(OutputFolder, reason == null ? $"{baseName}-{n}.webp" : $"{baseName}-{n}-{reason}.webp");
+            var suffix = (reason == null ? "" : $"-{reason}") + (seconds == null ? "" : $"-t{seconds}");
+            var path = Path.Combine(OutputFolder, $"{baseName}-{n}{suffix}.webp");
             try
             {
                 File.WriteAllText(Path.Combine(OutputFolder, LastNumberFile), $"{baseName} {Math.Max(n, last)}");
@@ -120,7 +132,7 @@ namespace PlayerDBSync
             return path;
         }
 
-        /// <summary>True if a screenshot numbered <paramref name="n"/> is waiting, with or without a reason.</summary>
+        /// <summary>True if a screenshot numbered <paramref name="n"/> is waiting, with or without a reason or seconds.</summary>
         private static bool NumberTaken(string baseName, int n) =>
             File.Exists(Path.Combine(OutputFolder, $"{baseName}-{n}.webp")) ||
             Directory.EnumerateFiles(OutputFolder, $"{baseName}-{n}-*.webp").Any();

@@ -134,6 +134,7 @@ Tick **Save screenshot on RaidsDB request** to let the RaidsDB addon ask for scr
     raid_started = "1792312031",
     id = "1792312031-2",
     reason = "end",
+    raid_seconds = "754",
     -- …
 }
 ```
@@ -144,11 +145,12 @@ Screenshots are saved to `%TEMP%\PlayerDBSync\Screenshots` (`/tmp/PlayerDBSync/S
 
 ### File names
 
-A screenshot is named `<raid start>-<number>-<reason>.webp`, so the request above is saved as `2026-10-18_08-27-11-2-end.webp`:
+A screenshot is named `<raid start>-<number>-<reason>-t<seconds>.webp`, so the request above is saved as `2026-10-18_08-27-11-2-end-t754.webp`:
 
 - **Raid start**: `raid_started`, in UTC, the same as the addon's saved raid files. If the request doesn't give it, the raid being recorded in `RaidsDB\current.dat` is used; if no raid is recording either, the current time.
 - **Number**: the number at the end of `id`. If the request doesn't give one, the next unused number is taken, counting from 1. The last number used is kept in `last.txt` in the screenshot folder, so a number isn't reused after its screenshot has been uploaded and deleted.
-- **Reason**: `reason` (e.g. `start`, `end`, `drop`), in lower case. It's left off if the request has none, or one that isn't just letters and digits: `2026-10-18_08-27-11-2.webp`.
+- **Reason**: `reason` (e.g. `start`, `end`, `drop`), in lower case. It's left off if the request has none, one that isn't just letters and digits, or one like `t5` that would read as seconds: `2026-10-18_08-27-11-2-t754.webp`.
+- **Seconds**: `raid_seconds`, how far into the raid the request was made, after `-t`. It's left off if the request has none, or more than 6 digits (the server's limit): `2026-10-18_08-27-11-2-end.webp`.
 
 ### Size
 
@@ -215,7 +217,7 @@ To keep the settings somewhere else (to try the app without touching your real o
 | *… the capture came out black (is the game in exclusive full screen? …)* | The app captures the game window without taking over the screen, which shows black while the game is in exclusive full screen. Set the game to windowed or borderless full screen; the request is retried on its own. |
 | *Demo OCR requested but location.dat isn't up to date yet* | The addon isn't writing its location. Check that the DemoOCR feature is enabled in the PlayerDB addon and the game isn't paused or loading. |
 | *Demo OCR: needs the PlayerDB addon's Demos folder* | Update the PlayerDB addon, then play with it enabled until it creates `Demos`, and click **Stop** and **Start**. |
-| *Server rejected … not named \<raid start\>-\<n\>[-\<reason\>].webp* | A file in the screenshot folder wasn't saved by the app. Remove it from `%TEMP%\PlayerDBSync\Screenshots`. |
+| *Server rejected … not named \<raid start\>-\<n\>[-\<reason\>][-t\<seconds\>].webp* | A file in the screenshot folder wasn't saved by the app. Remove it from `%TEMP%\PlayerDBSync\Screenshots`. |
 | *… no screenshot tool is installed* (Linux) | Install `maim` (or ImageMagick), or `grim` on Wayland, see [Screenshots on Linux](#screenshots-on-linux). |
 | *… the capture … came out black* (Linux) | The game is in exclusive full screen, or (on Wayland) the tool can't see it: use windowed or borderless, and install `grim` on Wayland. |
 | *… there is no desktop to capture* (Linux) | Start the app from your desktop session, not over plain SSH. |
