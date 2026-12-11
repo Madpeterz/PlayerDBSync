@@ -24,7 +24,16 @@ namespace PlayerDBSync
         /// <summary>True for a bookkeeping file that is never uploaded (or read for its version).</summary>
         public static bool IsIgnored(string path) => IgnoredFiles.Contains(Path.GetFileName(path));
 
+        /// <summary>
+        ///  The addons' index of the files they wrote (PlayerDB's datafiles.lua): kept when the data is cleared, as the
+        ///  addon only reads it once a session and would otherwise lose track of files it writes meanwhile.
+        /// </summary>
+        public const string IndexFile = "_files.dat";
+
         private readonly Action<string> _log;
+
+        // Files in this folder that aren't records, besides the bookkeeping ones: never uploaded.
+        private readonly HashSet<string> _ignored;
 
         // Contents the server rejected as invalid.
         private readonly RejectedFiles _rejected = new();
@@ -41,9 +50,10 @@ namespace PlayerDBSync
         // Refused is a 418, which may be the file or the credentials; Rejected is the file for certain.
         private enum PushOutcome { Success, Rejected, Refused, ServerError }
 
-        public DatUploader(Action<string> log)
+        public DatUploader(Action<string> log, IEnumerable<string>? ignoredFiles = null)
         {
             _log = log;
+            _ignored = new HashSet<string>(ignoredFiles ?? [], StringComparer.OrdinalIgnoreCase);
         }
 
         public void ResetCache() => _rejected.Clear();
@@ -72,7 +82,7 @@ namespace PlayerDBSync
             {
                 ct.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(path);
-                if (IgnoredFiles.Contains(name))
+                if (IgnoredFiles.Contains(name) || _ignored.Contains(name))
                 {
                     continue;
                 }

@@ -125,6 +125,9 @@ namespace PlayerDBSync.Tests
                 "{ addon_version = \"3.0.1\", time = \"1795905152\", update = \"full\", count = 1, listings = { { kind = \"Thatched Farmhouse\", size = 24, seller = \"Deathrunner\", price_gold = 48000, sextant = { deg_lat = 13, min_lat = 30, sec_lat = 56, latitude = \"S\", deg_long = 11, min_long = 37, sec_long = 58, longitude = \"W\", }, }, }, }");
             File.WriteAllText(Path.Combine(forSale, "_files.dat"), "{ \"PlayerDB/ForSale/landforsale.dat\", }");
             File.WriteAllText(Path.Combine(forSale, "empty.keep"), "");
+            // debug logs an older PlayerDB kept there: not boards
+            File.WriteAllText(Path.Combine(forSale, "events.dat"), "{ { event = \"HOUSE_SALE_SUCCESS\", }, }");
+            File.WriteAllText(Path.Combine(forSale, "landforsale_rawsample.dat"), "{ fields = { }, }");
             var engine = Engine();
 
             var (problem, firstRuns) = engine.Start(Input(), false, false);
@@ -424,16 +427,22 @@ namespace PlayerDBSync.Tests
             engine.Stop();
             Assert.NotEmpty(engine.Settings.SyncedFiles);
 
+            // the addon's file index stays, so it keeps track of what it writes after
+            File.WriteAllText(Path.Combine(_playerDb.Path, "Players", "_files.dat"), "{ \"PlayerDB/Players/ab.dat\", }");
+            File.WriteAllText(Path.Combine(_playerDb.Path, "Players", "_count.dat"), "{ players = \"1\", }");
             var plan = engine.PlanClear(Input());
             var folder = Assert.Single(plan);
-            Assert.Equal(["ab.dat"], folder.Files.Select(Path.GetFileName));
+            Assert.Equal(["_count.dat", "ab.dat"], folder.Files.Select(Path.GetFileName).Order());
 
             // The Trash or Recycle Bin is the user's own; only the failure path is exercised for real.
-            File.Delete(folder.Files[0]);
+            foreach (var file in folder.Files)
+            {
+                File.Delete(file);
+            }
             var result = engine.Clear(plan);
 
             Assert.Equal(0, result.Cleared);
-            Assert.Single(result.Failed);
+            Assert.Equal(2, result.Failed.Count);
             Assert.Empty(engine.Settings.SyncedFiles);
         }
     }

@@ -6,7 +6,8 @@ namespace PlayerDBSync
         public static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(30);
         public static readonly TimeSpan ScreenshotCheckInterval = TimeSpan.FromSeconds(2);
 
-        // The addon gives up on a DemoOCR request after 60 s and rewrites its location every second, so check twice as often.
+        // The addon gives up on a DemoOCR request after 30 s (10 s before PlayerDB 3.3.0) and rewrites its location every
+        // 250 ms; checked often, so the request is answered well within that.
         public static readonly TimeSpan DemoOcrCheckInterval = TimeSpan.FromMilliseconds(500);
 
         // How often each addon folder is synced (each wait a random pick in this range, so the folders don't all check
@@ -136,7 +137,7 @@ namespace PlayerDBSync
     ///  <see cref="Schedule.SyncIntervalMax"/>, unless given an <paramref name="interval"/> of its own.
     /// </summary>
     internal sealed class SyncJob(string name, bool inRaidsDb, string dataFolderName, string endpointPath,
-        Dictionary<string, SyncRecord> syncedFiles, Action<string> log, TimeSpan? interval = null)
+        Dictionary<string, SyncRecord> syncedFiles, Action<string> log, TimeSpan? interval = null, IEnumerable<string>? ignoredFiles = null)
         : TimedEvent(name, interval ?? Schedule.SyncIntervalMin, interval ?? Schedule.SyncIntervalMax)
     {
         public string Name { get; } = name;
@@ -146,7 +147,7 @@ namespace PlayerDBSync
         public string AddonName => InRaidsDb ? "RaidsDB" : "PlayerDB";
         public string DataFolderName { get; } = dataFolderName;
         public string EndpointPath { get; } = endpointPath;
-        public DatUploader Uploader { get; } = new(m => log($"{name}: {m}"));
+        public DatUploader Uploader { get; } = new(m => log($"{name}: {m}"), ignoredFiles);
         public Dictionary<string, SyncRecord> SyncedFiles { get; } = syncedFiles;
 
         // Taken when sync starts. An empty Folder means this job is skipped.

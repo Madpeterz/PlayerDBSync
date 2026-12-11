@@ -16,6 +16,9 @@ namespace PlayerDBSync
     /// </summary>
     internal sealed class SyncEngine : IDisposable
     {
+        // Debug logs PlayerDB before 3.3.0 kept in its ForSale folder: not boards, so the site would turn them away.
+        private static readonly string[] ForSaleDebugFiles = ["events.dat", "landforsale_rawsample.dat"];
+
         private const string DemoOcrNeedsDemosFolder =
             "Demo OCR: needs the PlayerDB addon's Demos folder; update the addon, run the game with it enabled, then stop and start again";
 
@@ -81,7 +84,8 @@ namespace PlayerDBSync
 
             _players = new SyncJob("Players", inRaidsDb: false, AppSettings.PlayersFolder, "/api/players", settings.SyncedFiles, Log);
             _houses = new SyncJob("Houses", inRaidsDb: false, AppSettings.HousesFolder, "/api/houses", settings.HouseSyncedFiles, Log, Schedule.HouseSyncInterval);
-            _forSale = new SyncJob("For sale", inRaidsDb: false, AppSettings.ForSaleFolder, "/api/forsale", settings.ForSaleSyncedFiles, Log, Schedule.ForSaleSyncInterval);
+            _forSale = new SyncJob("For sale", inRaidsDb: false, AppSettings.ForSaleFolder, "/api/forsale", settings.ForSaleSyncedFiles, Log, Schedule.ForSaleSyncInterval,
+                ForSaleDebugFiles);
             _regrades = new SyncJob("Regrades", inRaidsDb: false, AppSettings.RegradesFolder, "/api/regrades", settings.RegradeSyncedFiles, Log);
             _inventory = new SyncJob("Inventory", inRaidsDb: false, AppSettings.InventoryFolder, "/api/inventory", settings.InventorySyncedFiles, Log);
             _raids = new SyncJob("Raids", inRaidsDb: true, AppSettings.RaidsFolder, "/api/raids", settings.RaidSyncedFiles, Log);
@@ -743,12 +747,14 @@ namespace PlayerDBSync
 
         /// <summary>
         ///  The *.dat files in each addon data folder that exists (Players, Houses, ForSale, Regrades, Inventory, Raids, Instances), for
-        ///  <see cref="Clear"/> to move to the Recycle Bin or Trash.
+        ///  <see cref="Clear"/> to move to the Recycle Bin or Trash; not the addon's file index (<see cref="DatUploader.IndexFile"/>).
         /// </summary>
         public List<ClearFolder> PlanClear(SyncInput input) => Jobs
             .Select(job => (Job: job, Path: AddonFolders.DataFolder((job.InRaidsDb ? input.RaidFolder : input.AddonFolder).Trim(), job.DataFolderName)))
             .Where(f => f.Path.Length > 0)
-            .Select(f => new ClearFolder(f.Job, f.Path, Directory.GetFiles(f.Path, "*.dat", SearchOption.TopDirectoryOnly)))
+            .Select(f => new ClearFolder(f.Job, f.Path, Directory.GetFiles(f.Path, "*.dat", SearchOption.TopDirectoryOnly)
+                .Where(path => !string.Equals(Path.GetFileName(path), DatUploader.IndexFile, StringComparison.OrdinalIgnoreCase))
+                .ToArray()))
             .ToList();
 
         /// <summary>

@@ -40,8 +40,8 @@ namespace PlayerDBSync
     ///  through the Demos folder of its addon folder:
     ///  <list type="bullet">
     ///   <item>request.dat <c>{ status = true }</c>: a screenshot is wanted. We set it back to <c>status = false</c> once the
-    ///   picture is saved, which the addon shows as done (it gives up after 60 s without that).</item>
-    ///   <item>location.dat: the player's sextant location, rewritten every second while a request is open. It is up to date
+    ///   picture is saved, which the addon shows as done (it gives up after 30 s without that, 10 s before PlayerDB 3.3.0).</item>
+    ///   <item>location.dat: the player's sextant location, rewritten every 250 ms while a request is open. It is up to date
     ///   when the file was written after the request and in the last few seconds.</item>
     ///  </list>
     ///  Pictures wait in <see cref="OutputFolder"/> until <see cref="DemoOcrUploader"/> has sent them.
@@ -64,7 +64,7 @@ namespace PlayerDBSync
         // The server takes a WebP of up to this many bytes.
         public const long MaxFileBytes = 10 * 1024 * 1024;
 
-        // The addon writes the location every second; older than this and it has stopped.
+        // The addon writes the location every 250 ms; older than this and it has stopped.
         private static readonly TimeSpan LocationMaxAge = TimeSpan.FromSeconds(3);
 
         // Lossless keeps the text sharp for reading; if that is over the limit, lossy from 95 down in steps of 5.

@@ -60,6 +60,7 @@ namespace PlayerDBSync.Tests
         // VerifiesUploads
         public const int MaxFiles = 500;
         public const int MaxAgeSeconds = 10;
+        public const int FilesMaxAgeSeconds = 60;
         public const int ScreenshotMaxAgeSeconds = 120;
 
         // RaidImageUploadController::MAX_IMAGES
@@ -251,6 +252,7 @@ namespace PlayerDBSync.Tests
                         return problem;
                     }
                     signed = string.Join(',', blobs!);
+                    maxAge = FilesMaxAgeSeconds;
                     break;
 
                 case EndpointKind.RaidImages:

@@ -92,7 +92,7 @@ namespace PlayerDBSync.Tests
             var verifies = Php($"{Api}Concerns/VerifiesUploads.php");
             Assert.Contains("hash('sha256', $userId . $signed . $member->apikey . $unixTime)", verifies);
             Assert.Contains("hash_equals($expected, strtolower($secret))", verifies);
-            Assert.Contains("$this->verifiedMember($request, $scope, implode(',', $blobs))", verifies);
+            Assert.Contains("$this->verifiedMember($request, $scope, implode(',', $blobs), self::FILES_MAX_AGE_SECONDS)", verifies);
 
             foreach (var (path, kind) in FakePlayerDbServer.Endpoints)
             {
@@ -113,7 +113,8 @@ namespace PlayerDBSync.Tests
         {
             var verifies = Php($"{Api}Concerns/VerifiesUploads.php");
             Assert.Contains($"MAX_FILES = {FakePlayerDbServer.MaxFiles};", verifies);
-            Assert.Contains($"MAX_AGE_SECONDS = {FakePlayerDbServer.MaxAgeSeconds};", verifies);
+            Assert.Contains($" MAX_AGE_SECONDS = {FakePlayerDbServer.MaxAgeSeconds};", verifies);
+            Assert.Contains($"FILES_MAX_AGE_SECONDS = {FakePlayerDbServer.FilesMaxAgeSeconds};", verifies);
             Assert.Contains($"SCREENSHOT_MAX_AGE_SECONDS = {FakePlayerDbServer.ScreenshotMaxAgeSeconds};", verifies);
             Assert.Contains($"MAX_IMAGES = {FakePlayerDbServer.MaxImages};", Php($"{Api}RaidImageUploadController.php"));
 
