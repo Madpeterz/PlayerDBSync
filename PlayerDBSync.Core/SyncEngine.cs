@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace PlayerDBSync
 {
     /// <summary>What <see cref="SyncEngine.PlanClear"/> found in one data folder.</summary>
@@ -205,6 +207,11 @@ namespace PlayerDBSync
             if (Syncing)
             {
                 return (null, Task.CompletedTask);
+            }
+            if (Rebuilding)
+            {
+                // The Players folder is about to be rewritten; wait for the rebuild.
+                return (new("Wait for the rebuild of the Players folder to finish.", InputField.AddonFolder), Task.CompletedTask);
             }
             if (AddonFolders.Check(input) is { } problem)
             {
@@ -793,6 +800,176 @@ namespace PlayerDBSync
             }
             AddonDataChanged?.Invoke();
             return new ClearResult(cleared, failed, summary);
+        }
+
+        // ---- rebuilding the Players folder ----
+
+        /// <summary>True while <see cref="PlanRebuildAsync"/> is downloading; sync doesn't start meanwhile.</summary>
+        public bool Rebuilding { get; private set; }
+
+        /// <summary>The first thing wrong with the settings for a rebuild: those for syncing, with a PlayerDB addon folder.</summary>
+        public static InputProblem? CheckRebuild(SyncInput input) =>
+            input.AddonFolder.Trim().Length == 0
+                ? new("Select the PlayerDB addon folder to rebuild its Players folder.", InputField.AddonFolder)
+                : AddonFolders.Check(input);
+
+        /// <summary>
+        ///  Downloads every player the server knows, for <see cref="Rebuild"/> to write as the PlayerDB addon's Players folder,
+        ///  and finds the files there now and how many of them have changes not uploaded yet. Nothing is changed. Only while
+        ///  not syncing (nor already rebuilding); otherwise, or if the settings are wrong or the download fails, the reason is
+        ///  returned.
+        /// </summary>
+        public async Task<(RebuildPlan? Plan, string? Error)> PlanRebuildAsync(SyncInput input, CancellationToken ct = default)
+        {
+            if (Syncing)
+            {
+                return (null, "Stop syncing first.");
+            }
+            if (Rebuilding)
+            {
+                return (null, "A rebuild is already running.");
+            }
+            if (CheckRebuild(input) is { } problem)
+            {
+                return (null, problem.Message);
+            }
+
+            Rebuilding = true;
+            try
+            {
+                var url = AppSettings.NormalizeBaseUrl(input.Url);
+                var credentials = new ApiCredentials(long.Parse(input.UserId.Trim()), input.ApiKey);
+                Log("Rebuild: downloading every player…");
+                var (players, serverVersion, error) = await PlayerRebuild.DownloadAsync(url + PlayerRebuild.EndpointPath, credentials, ct);
+                if (players == null)
+                {
+                    Log($"Rebuild: couldn't download the players: {error}");
+                    return (null, error);
+                }
+                Log($"Rebuild: downloaded {Words.Count(players.Count, "player")}");
+
+                var addonFolder = input.AddonFolder.Trim();
+                var folder = Path.Combine(addonFolder, AppSettings.PlayersFolder);
+                var oldFiles = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.dat", SearchOption.TopDirectoryOnly) : [];
+                // As Start would record the Players sync against.
+                var target = $"{folder}|{url}{_players.EndpointPath}|{credentials.UserId}";
+                var records = string.Equals(_settings.SyncTarget, target, StringComparison.OrdinalIgnoreCase) ? _settings.SyncedFiles : null;
+                int unsynced = oldFiles.Count(f => !DatUploader.IsIgnored(f) && !IsUploaded(f, records));
+                // Stamped as the installed addon would stamp them; failing that, the version the server takes.
+                var version = AddonVersion.Installed(addonFolder) ?? serverVersion
+                    ?? AddonVersion.Newest(addonFolder, [AppSettings.PlayersFolder]) ?? "unknown";
+                return (new RebuildPlan(folder, players, version, oldFiles, unsynced, target), null);
+            }
+            finally
+            {
+                Rebuilding = false;
+            }
+        }
+
+        /// <summary>Whether <paramref name="path"/> is as it was last uploaded, by <paramref name="records"/> (none: it isn't).</summary>
+        private static bool IsUploaded(string path, Dictionary<string, SyncRecord>? records)
+        {
+            if (records == null || !records.TryGetValue(Path.GetFileName(path), out var rec))
+            {
+                return false;
+            }
+            try
+            {
+                var info = new FileInfo(path);
+                if (rec.Size == info.Length && rec.LastWriteUtc == info.LastWriteTimeUtc)
+                {
+                    return true;
+                }
+                using var fs = FileHelper.OpenShared(path);
+                return Convert.ToHexStringLower(SHA256.HashData(fs)) == rec.Hash;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        ///  Writes the Players folder afresh from <paramref name="plan"/>: its files now are moved to the Recycle Bin (or the
+        ///  Trash) first, so they can be restored, then the players' files, _count.dat and _files.dat are written. The new files
+        ///  are recorded as uploaded, as the server already has them. Not while syncing: the addon's folder would change under it.
+        /// </summary>
+        public RebuildResult Rebuild(RebuildPlan plan)
+        {
+            if (Syncing)
+            {
+                return new RebuildResult(0, 0, 0, [], "Not rebuilt: stop syncing first");
+            }
+
+            var failed = new List<string>();
+            int trashed = 0;
+            foreach (var file in plan.OldFiles)
+            {
+                try
+                {
+                    Trash.Move(file);
+                    trashed++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+                {
+                    failed.Add($"{Path.GetFileName(file)}: {ex.Message}");
+                }
+            }
+
+            if (!string.Equals(_settings.SyncTarget, plan.Target, StringComparison.OrdinalIgnoreCase))
+            {
+                _settings.SyncedFiles.Clear();
+                _settings.SyncTarget = plan.Target;
+            }
+            foreach (var file in plan.OldFiles)
+            {
+                _settings.SyncedFiles.Remove(Path.GetFileName(file));
+            }
+
+            int written = 0;
+            var now = DateTime.UtcNow;
+            try
+            {
+                Directory.CreateDirectory(plan.PlayersFolder);
+                foreach (var (name, text) in PlayerRebuild.Files(plan.Players, plan.AddonVersion))
+                {
+                    var path = Path.Combine(plan.PlayersFolder, name);
+                    try
+                    {
+                        FileHelper.WriteAtomic(path, text);
+                        written++;
+                        if (!DatUploader.IsIgnored(name))
+                        {
+                            var info = new FileInfo(path);
+                            _settings.SyncedFiles[name] = new SyncRecord
+                            {
+                                Hash = PlayerRebuild.Hash(text), Size = info.Length, LastWriteUtc = info.LastWriteTimeUtc, SyncedAtUtc = now,
+                            };
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        failed.Add($"{name}: {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failed.Add($"{plan.PlayersFolder}: {ex.Message}");
+            }
+            _players.Uploader.ResetCache();
+            SaveSettings();
+
+            var bin = OperatingSystem.IsWindows() ? "Recycle Bin" : "Trash";
+            var summary = $"Rebuilt the Players folder: {Words.Count(plan.Players.Count, "player")} in {Words.Count(written, "file")}"
+                + (trashed > 0 ? $", the {Words.Count(trashed, "old file")} moved to the {bin}" : "");
+            Log(summary);
+            foreach (var failure in failed)
+            {
+                Log($"Rebuild: couldn't write or clear {failure}");
+            }
+            AddonDataChanged?.Invoke();
+            return new RebuildResult(plan.Players.Count, written, trashed, failed, summary);
         }
 
         // ---- logging and the window's thread ----

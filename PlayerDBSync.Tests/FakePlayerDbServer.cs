@@ -20,7 +20,7 @@ namespace PlayerDBSync.Tests
         /// <summary>sextant and one blobdat (DemoOcrUploadController).</summary>
         DemoOcr,
 
-        /// <summary>Nothing but the signature (RaidIgnoredItemsController).</summary>
+        /// <summary>Nothing but the signature (RaidIgnoredItemsController, PlayerRebuildController).</summary>
         SendsBack,
     }
 
@@ -70,6 +70,7 @@ namespace PlayerDBSync.Tests
         public static readonly IReadOnlyDictionary<string, EndpointKind> Endpoints = new Dictionary<string, EndpointKind>
         {
             ["/api/players"] = EndpointKind.Upload,
+            ["/api/players/rebuild"] = EndpointKind.SendsBack,
             ["/api/regrades"] = EndpointKind.Upload,
             ["/api/raids"] = EndpointKind.Upload,
             ["/api/raids/images"] = EndpointKind.RaidImages,
@@ -353,6 +354,9 @@ namespace PlayerDBSync.Tests
                     return IsSextant(request.Field("sextant").GetString()!)
                         ? Reply.Json(new { id = 12, position = 3 })
                         : Reply.Text("sextant is not a location like 16° 10' 20\" S, 9° 41' 2\" W", 422);
+
+                case EndpointKind.SendsBack when request.Path == "/api/players/rebuild":
+                    return Reply.Json(new { addon_version = (string?)null, players = Array.Empty<object>() });
 
                 case EndpointKind.SendsBack:
                     return Reply.Json(new { items = Array.Empty<string>() });

@@ -77,6 +77,7 @@ namespace PlayerDBSync
             btnBrowse.Click += async (_, _) => await BrowseAddonFolderAsync(txtFolder, "PlayerDB", AddonFolders.PlayerDbDataFolders, Platform.FolderPickerStart());
             btnBrowseRaid.Click += async (_, _) => await BrowseAddonFolderAsync(txtRaidFolder, "RaidsDB", AddonFolders.RaidsDbDataFolders, "");
             btnClear.Click += async (_, _) => await ClearDataAsync();
+            btnRebuild.Click += async (_, _) => await RebuildPlayersAsync();
             btnOpenShots.Click += (_, _) => OpenFolder(RaidScreenshot.OutputFolder);
             txtFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
             txtRaidFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
@@ -236,6 +237,13 @@ namespace PlayerDBSync
                 StopSync();
                 return;
             }
+            if (_engine.Rebuilding)
+            {
+                // From the tray: the Players folder is about to be rewritten.
+                ShowFromTray();
+                await Dialogs.ShowAsync(this, "PlayerDB Sync", null, "Wait for the rebuild of the Players folder to finish.");
+                return;
+            }
 
             var input = CurrentInput();
             if (AddonFolders.Check(input) is { } problem)
@@ -284,6 +292,7 @@ namespace PlayerDBSync
             btnBrowse.IsEnabled = enabled;
             btnBrowseRaid.IsEnabled = enabled;
             btnClear.IsEnabled = enabled;
+            btnRebuild.IsEnabled = enabled;
         }
 
         private async Task ShowErrorAsync(string message, TextBox focus)
@@ -523,6 +532,55 @@ namespace PlayerDBSync
             await RefreshVersionsAsync();
             await Dialogs.ShowAsync(this, "Clear addon data", "Please re-enable your addons",
                 result.Summary + "." + (result.Failed.Count > 0 ? $"\n\n{result.Failed.Count} couldn't be cleared; the log says why." : ""));
+        }
+
+        /// <summary>
+        ///  Downloads every player the server knows and writes them as the PlayerDB addon's Players folder, its files now moved
+        ///  to the Trash first. Only while stopped: the button is off while syncing, and Start is meanwhile.
+        /// </summary>
+        private async Task RebuildPlayersAsync()
+        {
+            if (_engine.Syncing || _engine.Rebuilding)
+            {
+                return;
+            }
+            if (SyncEngine.CheckRebuild(CurrentInput()) is { } problem)
+            {
+                await ShowErrorAsync(problem.Message, BoxFor(problem.Field));
+                return;
+            }
+            txtUrl.Text = AppSettings.NormalizeBaseUrl(txtUrl.Text ?? "");
+
+            RebuildPlan? plan;
+            string? error;
+            btnStart.IsEnabled = false;
+            SetInputsEnabled(false);
+            try
+            {
+                (plan, error) = await _engine.PlanRebuildAsync(CurrentInput());
+            }
+            finally
+            {
+                btnStart.IsEnabled = true;
+                SetInputsEnabled(true);
+            }
+            if (plan == null)
+            {
+                await Dialogs.ShowAsync(this, PlayerRebuild.Caption, null, $"Couldn't get the players from the server: {error}");
+                return;
+            }
+
+            var answer = await Dialogs.AskAsync(this, PlayerRebuild.Caption, PlayerRebuild.Warning, PlayerRebuild.Describe(plan), "Rebuild", "Nevermind");
+            if (answer != "Rebuild")
+            {
+                return;
+            }
+
+            SaveSettings();
+            var result = _engine.Rebuild(plan);
+            await RefreshVersionsAsync();
+            await Dialogs.ShowAsync(this, PlayerRebuild.Caption, "Please re-enable the PlayerDB addon",
+                result.Summary + "." + (result.Failed.Count > 0 ? $"\n\n{result.Failed.Count} couldn't be written or cleared; the log says why." : ""));
         }
 
         // ---- info and updates ----

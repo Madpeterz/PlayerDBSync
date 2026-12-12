@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -76,37 +75,10 @@ namespace PlayerDBSync
             // Sorted so the same list always gives the same file, whatever order the server sends.
             foreach (var item in items.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
-                sb.Append("        [").Append(LuaString(item)).Append("] = true,\r\n");
+                sb.Append("        [").Append(LuaText.Quote(item)).Append("] = true,\r\n");
             }
             sb.Append("    },\r\n}\r\n");
             return sb.ToString();
-        }
-
-        private static string LuaString(string value)
-        {
-            var sb = new StringBuilder("\"");
-            foreach (var c in value)
-            {
-                switch (c)
-                {
-                    case '\\': sb.Append(@"\\"); break;
-                    case '"': sb.Append("\\\""); break;
-                    case '\n': sb.Append(@"\n"); break;
-                    case '\r': sb.Append(@"\r"); break;
-                    default:
-                        if (c < ' ' || c == '\x7f')
-                        {
-                            // Three digits, so a following digit can't be read as part of the escape.
-                            sb.Append('\\').Append(((int)c).ToString("D3", CultureInfo.InvariantCulture));
-                        }
-                        else
-                        {
-                            sb.Append(c);
-                        }
-                        break;
-                }
-            }
-            return sb.Append('"').ToString();
         }
     }
 }

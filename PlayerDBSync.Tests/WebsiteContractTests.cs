@@ -102,9 +102,10 @@ namespace PlayerDBSync.Tests
                     EndpointKind.Upload => "$this->verifiedTables($request, '",
                     EndpointKind.RaidImages => "implode(',', $names) . implode(',', $blobs), self::SCREENSHOT_MAX_AGE_SECONDS)",
                     EndpointKind.DemoOcr => "$sextant . $blob, self::SCREENSHOT_MAX_AGE_SECONDS)",
-                    _ => "$this->verifiedMember($request, 'raids', '')",
+                    _ => @"\$this->verifiedMember\(\$request, '\w+', ''\)",
                 };
-                Assert.True(controller.Contains(signing), $"{path} isn't signed as the app signs it: expected {signing}");
+                var signed = kind == EndpointKind.SendsBack ? Regex.IsMatch(controller, signing) : controller.Contains(signing);
+                Assert.True(signed, $"{path} isn't signed as the app signs it: expected {signing}");
             }
         }
 
@@ -149,6 +150,8 @@ namespace PlayerDBSync.Tests
             { "/api/raids/images", "PlayerDBSync.RaidImageUploader+Rejection" },
             { "/api/demoocr", "PlayerDBSync.DemoOcrUploader+Response" },
             { "/api/raids/ignored", "PlayerDBSync.RaidIgnoreList+Response" },
+            { "/api/players/rebuild", "PlayerDBSync.PlayerRebuild+Response" },
+            { "/api/players/rebuild", "PlayerDBSync.PlayerRebuild+Entry" },
         };
 
         [Theory]

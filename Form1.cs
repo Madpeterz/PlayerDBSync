@@ -176,6 +176,13 @@ namespace PlayerDBSync
                 StopSync();
                 return;
             }
+            if (_engine.Rebuilding)
+            {
+                // From the tray: the Players folder is about to be rewritten.
+                ShowFromTray();
+                MessageBox.Show(this, "Wait for the rebuild of the Players folder to finish.", "PlayerDB Sync", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
             var input = CurrentInput();
             if (AddonFolders.Check(input) is { } problem)
@@ -559,6 +566,72 @@ namespace PlayerDBSync
             });
         }
 
+        /// <summary>
+        ///  Downloads every player the server knows and writes them as the PlayerDB addon's Players folder, its files now moved
+        ///  to the Recycle Bin first. Only while stopped: the button is off while syncing, and Start is meanwhile.
+        /// </summary>
+        private async void btnRebuild_Click(object? sender, EventArgs e)
+        {
+            if (_engine.Syncing || _engine.Rebuilding)
+            {
+                return;
+            }
+            if (SyncEngine.CheckRebuild(CurrentInput()) is { } problem)
+            {
+                ShowError(problem.Message, BoxFor(problem.Field));
+                return;
+            }
+            txtUrl.Text = AppSettings.NormalizeBaseUrl(txtUrl.Text);
+
+            RebuildPlan? plan;
+            string? error;
+            btnStart.Enabled = false;
+            SetInputsEnabled(false);
+            try
+            {
+                (plan, error) = await _engine.PlanRebuildAsync(CurrentInput());
+            }
+            finally
+            {
+                btnStart.Enabled = true;
+                SetInputsEnabled(true);
+            }
+            if (plan == null)
+            {
+                MessageBox.Show(this, $"Couldn't get the players from the server: {error}", PlayerRebuild.Caption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var rebuild = new TaskDialogButton("Rebuild");
+            var nevermind = new TaskDialogButton("Nevermind");
+            var confirm = new TaskDialogPage
+            {
+                Caption = PlayerRebuild.Caption,
+                Heading = PlayerRebuild.Warning,
+                Text = PlayerRebuild.Describe(plan),
+                Icon = TaskDialogIcon.Warning,
+                Buttons = { rebuild, nevermind },
+                DefaultButton = nevermind,
+            };
+            if (TaskDialog.ShowDialog(this, confirm) != rebuild)
+            {
+                return;
+            }
+
+            SaveSettings();
+            var result = _engine.Rebuild(plan);
+            await RefreshVersionsAsync();
+
+            TaskDialog.ShowDialog(this, new TaskDialogPage
+            {
+                Caption = PlayerRebuild.Caption,
+                Heading = "Please re-enable the PlayerDB addon",
+                Text = result.Summary + "." + (result.Failed.Count > 0 ? $"\n\n{result.Failed.Count} couldn't be written or cleared; the log says why." : ""),
+                Icon = result.Failed.Count > 0 ? TaskDialogIcon.Warning : TaskDialogIcon.Information,
+                Buttons = { TaskDialogButton.OK },
+            });
+        }
+
         private void btnOpenScreenshots_Click(object? sender, EventArgs e) => OpenFolder(RaidScreenshot.OutputFolder);
 
         private void StopSync()
@@ -593,6 +666,7 @@ namespace PlayerDBSync
             btnBrowse.Enabled = enabled;
             btnBrowseRaid.Enabled = enabled;
             btnClearData.Enabled = enabled;
+            btnRebuild.Enabled = enabled;
         }
 
         private void SaveSettings()

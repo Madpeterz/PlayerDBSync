@@ -47,6 +47,21 @@ namespace PlayerDBSync
             return null;
         }
 
+        // PlayerDB's main.lua: local PlayerDB = { name = "PlayerDB", ..., version = "3.3.0", ... }
+        private static readonly Regex InstalledPattern = new(@"\bversion\s*=\s*""([0-9A-Za-z.\-]{1,32})""");
+
+        /// <summary>The version of the addon installed in <paramref name="addonFolder"/>, from its main.lua; null if it can't be read.</summary>
+        public static string? Installed(string addonFolder)
+        {
+            if (addonFolder.Length == 0)
+            {
+                return null;
+            }
+            var text = FileHelper.ReadShared(Path.Combine(addonFolder, AppSettings.AddonMarkerFile));
+            var match = text == null ? null : InstalledPattern.Match(text);
+            return match is { Success: true } ? match.Groups[1].Value : null;
+        }
+
         private static string? FromFile(string path)
         {
             var text = FileHelper.ReadShared(path);

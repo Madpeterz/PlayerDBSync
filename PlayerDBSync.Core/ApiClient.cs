@@ -16,7 +16,11 @@ namespace PlayerDBSync
     {
         private const int MaxBodyLength = 300;
 
-        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(100) };
+        // Replies may come compressed: the players for a rebuild are megabytes of JSON.
+        private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
+        {
+            Timeout = TimeSpan.FromSeconds(100),
+        };
 
         /// <summary>Posts <paramref name="fields"/> (each a string or string[]), signed, in the order the secret covers them.</summary>
         public static Task<HttpResponseMessage> PostAsync(string url, ApiCredentials credentials,

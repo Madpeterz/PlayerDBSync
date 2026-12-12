@@ -21,7 +21,7 @@ You can sync either addon; leave the other empty. Regrades used to come from the
 
 - **Windows** 10 or 11 (64-bit), or **Linux** (64-bit; see [Linux](#linux)). Nothing else to install for the app itself; the .NET runtime is bundled.
 - The PlayerDB or RaidsDB addon (or both) installed in ArcheAge Classic.
-- Your PlayerDB **user ID** and **API key**, with API access on for your account. Each kind of upload (Players, Houses, For sale, Regrades, Inventory, Raids, Instances, Demo OCR) also has its own API flag on the site; uploads of a kind whose flag is off are refused.
+- Your PlayerDB **user ID** and **API key**, with API access on for your account. Each kind of upload (Players, Houses, For sale, Regrades, Inventory, Raids, Instances, Demo OCR) also has its own API flag on the site; uploads of a kind whose flag is off are refused. [Rebuilding players](#rebuilding-players) needs the **Rebuild** flag.
 
 ## Setup
 
@@ -111,6 +111,16 @@ If the addons were updated to a version the server doesn't take yet, the files t
 - It moves every `*.dat` file in `PlayerDB\Players`, `PlayerDB\Houses`, `PlayerDB\ForSale`, `PlayerDB\Regrades`, `PlayerDB\Inventory`, `RaidsDB\Raids` and `RaidsDB\Instances` to the Recycle Bin, so they can be restored. This includes the addons' `_count.dat` and `_files.dat`. The folders and any other files are left alone.
 - It first asks you to disable the addons (and reload, if you're in the game), as they'd otherwise save their old data straight back, and shows how many files each folder has. Click **Clean** to go ahead or **Nevermind** to leave everything as it is. Once it's done, it reminds you to re-enable the addons.
 - The app forgets what it uploaded from those folders, so everything the addons collect from then on is uploaded as new.
+
+## Rebuilding players
+
+**Rebuild players…** (at the bottom of the **Config** tab, next to **Clear addon data…**) fills the PlayerDB addon's `Players` folder with every player the server knows, so the addon starts from the server's list rather than only what you've seen yourself. It needs the **Rebuild** API flag on your account (the Players flag isn't enough).
+
+- It only works while stopped: the button is off while syncing, and **Start** waits while the players are downloading.
+- It first downloads the players (`<server>/api/players/rebuild`), then asks you to disable the PlayerDB addon (and reload, if you're in the game), as it would otherwise save its old files over the new ones. It shows how many players it got and how many files are in `PlayerDB\Players` now. If some of those have changes that haven't been uploaded yet, it says so: click **Nevermind** and **Start** syncing first to keep them.
+- Click **Rebuild** to go ahead. The `*.dat` files in `PlayerDB\Players` (with `_count.dat` and `_files.dat`) are moved to the Recycle Bin, so they can be restored, and new ones are written as the addon writes them: one file per first two letters of the name (`ma.dat` for Madpeter), `_count.dat` and the addon's file index `_files.dat`. Each player is stamped with the installed addon's version.
+- The new files count as uploaded, as the server already has them; once the addon adds to a file, it's uploaded as usual, and the players it had from the server change nothing there.
+- Once it's done, it reminds you to re-enable the addon.
 
 ## Raid item ignore list
 

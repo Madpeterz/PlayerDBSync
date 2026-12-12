@@ -84,7 +84,10 @@
           </StackPanel>
         </Border>
 
-        <Button x:Name="btnClear" Classes="danger" Content="Clear addon data…" HorizontalAlignment="Left" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button x:Name="btnClear" Classes="danger" Content="Clear addon data…" />
+          <Button x:Name="btnRebuild" Content="Rebuild players…" />
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
 

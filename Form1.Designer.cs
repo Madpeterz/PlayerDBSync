@@ -71,6 +71,7 @@
             lblDemoOcrSize = new Label();
             cboDemoOcrSize = new ThemedComboBox();
             btnClearData = new ThemedButton();
+            btnRebuild = new ThemedButton();
             pnlRunning = new BackdropPanel();
             cardSchedule = new CardPanel();
             lblScheduleTitle = new Label();
@@ -245,6 +246,7 @@
             pnlConfig.Controls.Add(cardServer);
             pnlConfig.Controls.Add(cardScreenshots);
             pnlConfig.Controls.Add(btnClearData);
+            pnlConfig.Controls.Add(btnRebuild);
             pnlConfig.Dock = DockStyle.Fill;
             pnlConfig.Location = new Point(0, 56);
             pnlConfig.Name = "pnlConfig";
@@ -551,6 +553,15 @@
             btnClearData.TabIndex = 3;
             btnClearData.Text = "Clear addon data…";
             btnClearData.Click += btnClearData_Click;
+            //
+            // btnRebuild
+            //
+            btnRebuild.Location = new Point(176, 490);
+            btnRebuild.Name = "btnRebuild";
+            btnRebuild.Size = new Size(150, 30);
+            btnRebuild.TabIndex = 4;
+            btnRebuild.Text = "Rebuild players…";
+            btnRebuild.Click += btnRebuild_Click;
             //
             // pnlRunning
             //
@@ -952,6 +963,7 @@
         private Label lblDemoOcrSize;
         private ThemedComboBox cboDemoOcrSize;
         private ThemedButton btnClearData;
+        private ThemedButton btnRebuild;
         private BackdropPanel pnlRunning;
         private CardPanel cardSchedule;
         private Label lblScheduleTitle;
