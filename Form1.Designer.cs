@@ -608,14 +608,15 @@
             // tblSchedule
             //
             tblSchedule.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            tblSchedule.ColumnCount = 3;
-            tblSchedule.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            tblSchedule.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            tblSchedule.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210F));
+            tblSchedule.ColumnCount = 4;
+            tblSchedule.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tblSchedule.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tblSchedule.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tblSchedule.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
             tblSchedule.Location = new Point(16, 44);
             tblSchedule.Name = "tblSchedule";
             tblSchedule.RowCount = 0;
-            tblSchedule.Size = new Size(616, 0);
+            tblSchedule.Size = new Size(632, 0);
             tblSchedule.TabIndex = 2;
             //
             // cardLog

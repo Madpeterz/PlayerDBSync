@@ -106,8 +106,47 @@ namespace PlayerDBSync
             return string.Join(Environment.NewLine, lines);
         }
 
-        /// <summary>Shown beside its bar: when it was last checked, or that it's failing and when it next tries.</summary>
+        /// <summary>When it was last checked, or that it's failing and when it next tries; for the log and tests.</summary>
         public string Status { get; set; } = "";
+
+        /// <summary>When it last ran without failing this sync; null until then.</summary>
+        public DateTime? LastChecked { get; set; }
+
+        /// <summary>
+        ///  Shown under its bar, and changing as time passes: "Checked 12 s ago", "Failing – retry in 3 min", or
+        ///  "Checking…" while its first run this sync is going.
+        /// </summary>
+        public string StatusAt(DateTime now)
+        {
+            if (Failing)
+            {
+                return Running ? "Retrying…" : $"Failing – retry in {Span(DueAt - now)}";
+            }
+            if (LastChecked is { } checkedAt)
+            {
+                var ago = now - checkedAt;
+                return ago < TimeSpan.FromSeconds(1) ? "Checked just now" : $"Checked {Span(ago)} ago";
+            }
+            return Running ? "Checking…" : "";
+        }
+
+        /// <summary>"12 s", "3 min", "1 h 5 min": whole units, rounded down.</summary>
+        internal static string Span(TimeSpan span)
+        {
+            if (span < TimeSpan.Zero)
+            {
+                span = TimeSpan.Zero;
+            }
+            if (span.TotalMinutes < 1)
+            {
+                return $"{(int)span.TotalSeconds} s";
+            }
+            if (span.TotalHours < 1)
+            {
+                return $"{(int)span.TotalMinutes} min";
+            }
+            return span.Minutes == 0 ? $"{(int)span.TotalHours} h" : $"{(int)span.TotalHours} h {span.Minutes} min";
+        }
 
         // The wait before it is next done: from when it was last done (or sync started) until it's due.
         public DateTime WaitStart { get; private set; }

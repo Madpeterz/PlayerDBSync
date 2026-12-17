@@ -317,19 +317,24 @@ namespace PlayerDBSync
                     row.Bar.IsIndeterminate = ev.Running;
                     row.Bar.Value = ev.Fraction(now);
                     row.Bar.Classes.Set("failing", ev.Failing);
+                    var status = ev.StatusAt(now);
+                    if (row.Status.Text != status)
+                    {
+                        row.Status.Text = status;
+                    }
                 }
             }
         }
 
         /// <summary>
-        ///  Shown beside the event's bar (red while failing, when clicking the row says why); dropped once the sync has
-        ///  stopped and the rows have gone.
+        ///  Shown under the event's bar (red while failing, when clicking the tile says why); dropped once the sync has
+        ///  stopped and the tiles have gone.
         /// </summary>
         private void ShowStatus(TimedEvent ev)
         {
             if (_rows.TryGetValue(ev, out var row))
             {
-                row.Status.Text = ev.Status;
+                row.Status.Text = ev.StatusAt(DateTime.Now);
                 row.Status.Foreground = (Avalonia.Media.IBrush?)Application.Current!.FindResource(ev.Failing ? "PdbBad" : "PdbMuted");
                 row.Bar.Classes.Set("failing", ev.Failing);
                 foreach (var cell in row.Cells)
@@ -348,9 +353,12 @@ namespace PlayerDBSync
             }
         }
 
+        // Tiles side by side in the schedule card.
+        private const int ScheduleColumns = 4;
+
         /// <summary>
-        ///  While syncing, a row for each event done this sync: its name, its bar and its status. While stopped, none,
-        ///  just a note saying so.
+        ///  While syncing, a tile for each event done this sync, <see cref="ScheduleColumns"/> to a line: its name, its
+        ///  bar and its status, one above the other. While stopped, none, just a note saying so.
         /// </summary>
         private void ShowScheduleRows(bool syncing)
         {
@@ -358,38 +366,41 @@ namespace PlayerDBSync
             gridSchedule.RowDefinitions.Clear();
             _rows.Clear();
 
-            int row = 0;
-            foreach (var ev in syncing ? _engine.Scheduled.Where(ev => ev.Enabled) : [])
+            var events = syncing ? _engine.Scheduled.Where(ev => ev.Enabled).ToList() : [];
+            int lines = (events.Count + ScheduleColumns - 1) / ScheduleColumns;
+            for (int line = 0; line < lines; line++)
             {
                 gridSchedule.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-                // A background, so the whole cell takes the click rather than only its letters.
-                var label = new TextBlock { Text = ev.Label, Margin = new Thickness(0, 5, 16, 5), VerticalAlignment = VerticalAlignment.Center, Background = Avalonia.Media.Brushes.Transparent };
-                var bar = new ProgressBar { Minimum = 0, Maximum = 1, Value = 1, Margin = new Thickness(0, 5, 16, 5), VerticalAlignment = VerticalAlignment.Center };
-                var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, Background = Avalonia.Media.Brushes.Transparent };
+            }
+            for (int i = 0; i < events.Count; i++)
+            {
+                var ev = events[i];
+                int line = i / ScheduleColumns;
+                var label = new TextBlock { Text = ev.Label, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+                var bar = new ProgressBar { Minimum = 0, Maximum = 1, Value = 1, Margin = new Thickness(0, 4) };
+                var status = new TextBlock { TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
                 status.Classes.Add("muted");
-                Grid.SetRow(label, row);
-                Grid.SetRow(bar, row);
-                Grid.SetColumn(bar, 1);
-                Grid.SetRow(status, row);
-                Grid.SetColumn(status, 2);
-                gridSchedule.Children.Add(label);
-                gridSchedule.Children.Add(bar);
-                gridSchedule.Children.Add(status);
-                Control[] cells = [label, bar, status];
-                foreach (var cell in cells)
+                // A background, so the whole tile takes the click rather than only its letters; room on its right and
+                // below it before the next tile.
+                var tile = new StackPanel
                 {
-                    cell.PointerReleased += async (_, e) =>
+                    Children = { label, bar, status },
+                    Background = Avalonia.Media.Brushes.Transparent,
+                    Margin = new Thickness(0, 0, 16, line == lines - 1 ? 0 : 14),
+                };
+                Grid.SetRow(tile, line);
+                Grid.SetColumn(tile, i % ScheduleColumns);
+                gridSchedule.Children.Add(tile);
+                tile.PointerReleased += async (_, e) =>
+                {
+                    if (e.InitialPressMouseButton == MouseButton.Left)
                     {
-                        if (e.InitialPressMouseButton == MouseButton.Left)
-                        {
-                            await ShowFailureAsync(ev);
-                        }
-                    };
-                }
-                _rows[ev] = (bar, status, cells);
-                // What the event already said while its row wasn't there (its first run starts at once).
+                        await ShowFailureAsync(ev);
+                    }
+                };
+                _rows[ev] = (bar, status, [tile]);
+                // What the event already said while its tile wasn't there (its first run starts at once).
                 ShowStatus(ev);
-                row++;
             }
 
             lblNotSyncing.IsVisible = !syncing;

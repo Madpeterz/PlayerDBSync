@@ -236,17 +236,22 @@ namespace PlayerDBSync
             row.Bar.Running = ev.Running;
             row.Bar.FillColor = ev.Failing ? Theme.Bad : Theme.Accent;
             row.Bar.Fraction = (float)ev.Fraction(now);
+            var status = ev.StatusAt(now);
+            if (row.Status.Text != status)
+            {
+                row.Status.Text = status;
+            }
         }
 
         /// <summary>
-        ///  Shown beside the event's bar (red while failing, when clicking the row says why); dropped once the sync has
-        ///  stopped and the rows have gone.
+        ///  Shown under the event's bar (red while failing, when clicking the tile says why); dropped once the sync has
+        ///  stopped and the tiles have gone.
         /// </summary>
         private void ShowStatus(TimedEvent ev)
         {
             if (_rows.TryGetValue(ev, out var row))
             {
-                row.Status.Text = ev.Status;
+                row.Status.Text = ev.StatusAt(DateTime.Now);
                 row.Status.ForeColor = ev.Failing ? Theme.Bad : Theme.Muted;
                 foreach (var control in row.Cells)
                 {
@@ -272,9 +277,13 @@ namespace PlayerDBSync
             });
         }
 
+        // Tiles side by side in the schedule card.
+        private const int ScheduleColumns = 4;
+
         /// <summary>
-        ///  While syncing, a row for each event done this sync: its name, its bar and its status. While stopped, none,
-        ///  just a note saying so. The log takes the room left below.
+        ///  While syncing, a tile for each event done this sync, <see cref="ScheduleColumns"/> to a line: its name, its
+        ///  bar and its status, one above the other. While stopped, none, just a note saying so. The log takes the room
+        ///  left below.
         /// </summary>
         private void ShowScheduleRows(bool syncing)
         {
@@ -287,26 +296,55 @@ namespace PlayerDBSync
             tblSchedule.RowCount = 0;
             _rows.Clear();
 
-            foreach (var ev in syncing ? _engine.Scheduled.Where(ev => ev.Enabled) : [])
+            var events = syncing ? _engine.Scheduled.Where(ev => ev.Enabled).ToList() : [];
+            int lines = (events.Count + ScheduleColumns - 1) / ScheduleColumns;
+            // Each line of tiles takes three of the table's rows: names, bars, statuses.
+            for (int i = 0; i < lines * 3; i++)
             {
+                tblSchedule.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            }
+            tblSchedule.RowCount = lines * 3;
+            for (int i = 0; i < events.Count; i++)
+            {
+                var ev = events[i];
+                int column = i % ScheduleColumns;
+                int line = i / ScheduleColumns;
+                // The table runs 16 px past the card's padding, so every tile has the same gap on its right.
+                var label = new Label
+                {
+                    Text = ev.Label,
+                    AutoSize = false,
+                    AutoEllipsis = true,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                    Height = tblSchedule.Font.Height + 2,
+                    Margin = new Padding(0, 0, 16, 2),
+                };
                 var bar = new ScheduleBar
                 {
                     Anchor = AnchorStyles.Left | AnchorStyles.Right,
                     Height = 16,
                     Fraction = 1,
-                    Margin = new Padding(0, 5, 16, 5),
+                    Margin = new Padding(0, 0, 16, 0),
                 };
-                var status = new Label { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Theme.Muted };
-                var label = new Label { Text = ev.Label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 5, 16, 5) };
-                Control[] cells = [label, bar, status];
-                foreach (var cell in cells)
+                var status = new Label
                 {
-                    cell.Click += (_, _) => ShowFailure(ev);
+                    AutoSize = false,
+                    AutoEllipsis = true,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                    Height = tblSchedule.Font.Height + 2,
+                    ForeColor = Theme.Muted,
+                    // Room between one line of tiles and the next.
+                    Margin = new Padding(0, 0, 16, line == lines - 1 ? 0 : 14),
+                };
+                Control[] cells = [label, bar, status];
+                for (int part = 0; part < cells.Length; part++)
+                {
+                    cells[part].Click += (_, _) => ShowFailure(ev);
+                    tblSchedule.Controls.Add(cells[part], column, line * 3 + part);
                 }
                 _rows[ev] = (bar, status, cells);
-                // What the event already said while its row wasn't there (its first run starts at once).
+                // What the event already said while its tile wasn't there (its first run starts at once).
                 ShowStatus(ev);
-                AddRow(tblSchedule, cells);
             }
             tblSchedule.ResumeLayout();
 

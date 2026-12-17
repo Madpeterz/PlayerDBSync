@@ -97,7 +97,8 @@
         <StackPanel>
           <TextBlock Classes="heading" Text="Schedule" />
           <TextBlock x:Name="lblNotSyncing" Classes="muted" Text="Not syncing. Fill in Config, then press Start." />
-          <Grid x:Name="gridSchedule" ColumnDefinitions="Auto,*,210" />
+          <!-- Past the card's padding by each tile's right margin, so every tile has the same gap on its right. -->
+          <Grid x:Name="gridSchedule" ColumnDefinitions="*,*,*,*" Margin="0,0,-16,0" />
         </StackPanel>
       </Border>
       <Border Grid.Row="1" Classes="card" Margin="0">

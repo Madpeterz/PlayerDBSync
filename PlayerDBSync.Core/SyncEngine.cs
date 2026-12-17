@@ -270,6 +270,7 @@ namespace PlayerDBSync
             {
                 ev.Succeeded();
                 ev.Status = "";
+                ev.LastChecked = null;
                 ev.WaitUntil(DateTime.Now + ev.NextWait());
             }
             _imageUploader.ResetCache();
@@ -396,6 +397,7 @@ namespace PlayerDBSync
                     Log($"{task.Name}: {task.Recovered}");
                 }
                 task.LastError = null;
+                task.LastChecked = DateTime.Now;
                 SetStatus(task, $"Last checked {DateTime.Now:T}");
                 return;
             }
@@ -504,6 +506,7 @@ namespace PlayerDBSync
             job.Succeeded();
             job.LastError = null;
             job.WaitUntil(DateTime.Now + job.NextWait());
+            job.LastChecked = DateTime.Now;
             SetStatus(job, $"Last checked {DateTime.Now:T}");
         }
 

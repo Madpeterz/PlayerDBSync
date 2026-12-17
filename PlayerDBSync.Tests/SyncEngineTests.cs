@@ -230,6 +230,12 @@ namespace PlayerDBSync.Tests
 
             Assert.Contains(shown, s => s.StartsWith("Players: Checking for changes"));
             Assert.Contains(shown, s => s.StartsWith("Players: Last checked"));
+            // Under the bar: how long ago, counting up.
+            var players = engine.Jobs.Single(j => j.Name == "Players");
+            Assert.Equal("Checked just now", players.StatusAt(players.LastChecked!.Value));
+            Assert.Equal("Checked 12 s ago", players.StatusAt(players.LastChecked!.Value.AddSeconds(12.9)));
+            Assert.Equal("Checked 3 min ago", players.StatusAt(players.LastChecked!.Value.AddMinutes(3.5)));
+            Assert.Equal("Checked 1 h 5 min ago", players.StatusAt(players.LastChecked!.Value.AddMinutes(65)));
             Assert.False(engine.Syncing);
             Assert.Equal("Stopped", _log[^1]);
             Assert.All(engine.Scheduled.Where(e => e.Enabled), e => Assert.InRange(e.Fraction(DateTime.Now), 0.5, 1.0));
@@ -249,6 +255,7 @@ namespace PlayerDBSync.Tests
             Assert.Equal(1, players.FailureCount);
             Assert.Contains(_log, line => line.StartsWith("Players:") && line.Contains("retrying with backoff"));
             Assert.Contains("Failing (1x)", players.Status);
+            Assert.Equal("Failing – retry in 20 s", players.StatusAt(players.DueAt.AddSeconds(-20)));
             // Clicking the row says why, what it was doing and when it next tries.
             var details = players.FailureDetails();
             Assert.Contains("503", details);
