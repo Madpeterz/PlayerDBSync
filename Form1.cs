@@ -178,9 +178,9 @@ namespace PlayerDBSync
             }
             if (_engine.Rebuilding)
             {
-                // From the tray: the Players folder is about to be rewritten.
+                // From the tray: the Players and Activity folders are about to be rewritten.
                 ShowFromTray();
-                MessageBox.Show(this, "Wait for the rebuild of the Players folder to finish.", "PlayerDB Sync", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, SyncEngine.RebuildRunning, "PlayerDB Sync", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -567,8 +567,8 @@ namespace PlayerDBSync
         }
 
         /// <summary>
-        ///  Downloads every player the server knows and writes them as the PlayerDB addon's Players folder, its files now moved
-        ///  to the Recycle Bin first. Only while stopped: the button is off while syncing, and Start is meanwhile.
+        ///  Downloads every player the server knows and writes them as the PlayerDB addon's Players and Activity folders, their
+        ///  files now moved to the Recycle Bin first. Only while stopped: the button is off while syncing, and Start is meanwhile.
         /// </summary>
         private async void btnRebuild_Click(object? sender, EventArgs e)
         {

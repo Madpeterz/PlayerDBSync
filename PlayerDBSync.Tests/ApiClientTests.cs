@@ -19,6 +19,7 @@ namespace PlayerDBSync.Tests
         {
             { "/api/players", [("blobdat", Blob)] },
             { "/api/players", [("blobdat", new[] { Blob, OtherBlob })] },
+            { "/api/activity", [("blobdat", new[] { Blob, OtherBlob })] },
             { "/api/houses", [("blobdat", new[] { Blob, OtherBlob })] },
             { "/api/forsale", [("blobdat", Blob)] },
             { "/api/regrades", [("blobdat", Blob)] },
@@ -29,6 +30,7 @@ namespace PlayerDBSync.Tests
             { "/api/raids/images", [("names", new[] { "2026-10-17_19-07-20-1.webp" }), ("blobdat", new[] { Blob })] },
             { "/api/demoocr", [("sextant", "16° 10' 20\" S, 9° 41' 2\" W"), ("blobdat", Blob)] },
             { "/api/raids/ignored", [] },
+            { "/api/players/rebuild", [] },
         };
 
         [Theory]
@@ -39,6 +41,17 @@ namespace PlayerDBSync.Tests
 
             var request = Assert.Single(_server.Requests);
             Assert.Null(request.Rejection);
+            Assert.True(response.IsSuccessStatusCode, await ApiClient.DescribeAsync(response, Ct));
+        }
+
+        [Fact]
+        public async Task SendsUnsignedFieldsOutsideTheSecret()
+        {
+            using var response = await ApiClient.PostAsync(_server.Url("/api/players/rebuild"), FakePlayerDbServer.Credentials, [], Ct, [("kind", "info")]);
+
+            var request = Assert.Single(_server.Requests);
+            Assert.Null(request.Rejection);
+            Assert.Equal("info", request.Field("kind").GetString());
             Assert.True(response.IsSuccessStatusCode, await ApiClient.DescribeAsync(response, Ct));
         }
 

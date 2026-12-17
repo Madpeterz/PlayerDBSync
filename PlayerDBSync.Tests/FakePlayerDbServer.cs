@@ -70,6 +70,7 @@ namespace PlayerDBSync.Tests
         public static readonly IReadOnlyDictionary<string, EndpointKind> Endpoints = new Dictionary<string, EndpointKind>
         {
             ["/api/players"] = EndpointKind.Upload,
+            ["/api/activity"] = EndpointKind.Upload,
             ["/api/players/rebuild"] = EndpointKind.SendsBack,
             ["/api/regrades"] = EndpointKind.Upload,
             ["/api/raids"] = EndpointKind.Upload,
@@ -355,8 +356,14 @@ namespace PlayerDBSync.Tests
                         ? Reply.Json(new { id = 12, position = 3 })
                         : Reply.Text("sextant is not a location like 16° 10' 20\" S, 9° 41' 2\" W", 422);
 
+                // PlayerRebuildController: the kind asked for (not part of the secret), or both in one list without one.
                 case EndpointKind.SendsBack when request.Path == "/api/players/rebuild":
-                    return Reply.Json(new { addon_version = (string?)null, players = Array.Empty<object>() });
+                    return request.Body.TryGetProperty("kind", out var asked) ? asked.GetString() switch
+                    {
+                        "info" => Reply.Json(new { addon_version = (string?)null, kind = "info", players = Array.Empty<object>() }),
+                        "activity" => Reply.Json(new { addon_version = (string?)null, kind = "activity", activity = Array.Empty<object>() }),
+                        _ => Reply.Text("kind must be info or activity, or left out for both together", 422),
+                    } : Reply.Json(new { addon_version = (string?)null, players = Array.Empty<object>() });
 
                 case EndpointKind.SendsBack:
                     return Reply.Json(new { items = Array.Empty<string>() });

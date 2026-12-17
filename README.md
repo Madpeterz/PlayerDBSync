@@ -6,7 +6,8 @@ It watches the addons' data folders, and every 30 to 45 seconds (every 8 seconds
 
 | Addon     | Folder it reads       | Sent to                 |
 |-----------|-----------------------|-------------------------|
-| PlayerDB  | `PlayerDB\Players`    | `<server>/api/players`  |
+| PlayerDB  | `PlayerDB\Players`    | `<server>/api/players` (player details) |
+| PlayerDB  | `PlayerDB\Activity`   | `<server>/api/activity` (when players were last seen; PlayerDB 4.0.0 and newer) |
 | PlayerDB  | `PlayerDB\Houses`     | `<server>/api/houses` (checked every 8 seconds) |
 | PlayerDB  | `PlayerDB\ForSale`    | `<server>/api/forsale` (`landforsale.dat`, the housing board; checked every 3 minutes) |
 | PlayerDB  | `PlayerDB\Regrades`   | `<server>/api/regrades` |
@@ -15,13 +16,13 @@ It watches the addons' data folders, and every 30 to 45 seconds (every 8 seconds
 | RaidsDB   | `RaidsDB\Instances`   | `<server>/api/instances` (RaidsDB 1.4.0 and newer) |
 | PlayerDB  | `PlayerDB\Demos`      | `<server>/api/demoocr` (screenshots, see [Demo OCR screenshots](#demo-ocr-screenshots)) |
 
-You can sync either addon; leave the other empty. Regrades used to come from the separate RegradeDB addon, now defunct and merged into PlayerDB (see [Upgrading from HomeDB and RegradeDB](#upgrading-from-homedb-and-regradedb)). Houses seen in game are uploaded from PlayerDB's `Houses` folder; demolitions still come from [Demo OCR screenshots](#demo-ocr-screenshots). The houses up for sale, as the addon last read them off the housing board, are uploaded from its `ForSale` folder.
+You can sync either addon; leave the other empty. Regrades used to come from the separate RegradeDB addon, now defunct and merged into PlayerDB (see [Upgrading from HomeDB and RegradeDB](#upgrading-from-homedb-and-regradedb)). Houses seen in game are uploaded from PlayerDB's `Houses` folder; demolitions still come from [Demo OCR screenshots](#demo-ocr-screenshots). The houses up for sale, as the addon last read them off the housing board, are uploaded from its `ForSale` folder. Since PlayerDB 4.0.0 the addon keeps each player's details in `Players` and when they were last seen in `Activity`; each folder goes to its own endpoint.
 
 ## Requirements
 
 - **Windows** 10 or 11 (64-bit), or **Linux** (64-bit; see [Linux](#linux)). Nothing else to install for the app itself; the .NET runtime is bundled.
 - The PlayerDB or RaidsDB addon (or both) installed in ArcheAge Classic.
-- Your PlayerDB **user ID** and **API key**, with API access on for your account. Each kind of upload (Players, Houses, For sale, Regrades, Inventory, Raids, Instances, Demo OCR) also has its own API flag on the site; uploads of a kind whose flag is off are refused. [Rebuilding players](#rebuilding-players) needs the **Rebuild** flag.
+- Your PlayerDB **user ID** and **API key**, with API access on for your account. Each kind of upload (Players, which covers Activity too, Houses, For sale, Regrades, Inventory, Raids, Instances, Demo OCR) also has its own API flag on the site; uploads of a kind whose flag is off are refused. [Rebuilding players](#rebuilding-players) needs the **Rebuild** flag.
 
 ## Setup
 
@@ -33,7 +34,7 @@ You can sync either addon; leave the other empty. Regrades used to come from the
 
    | Field              | What to enter |
    |--------------------|---------------|
-   | **PlayerDB addon** | The PlayerDB addon folder: the one containing `main.lua` and the `Players`, `Houses`, `ForSale`, `Regrades` and `Inventory` folders. Each of those is synced if it's there; one the addon hasn't made yet is skipped until you stop and start again. Leave empty to skip player, house, for-sale, regrade and inventory uploads. |
+   | **PlayerDB addon** | The PlayerDB addon folder: the one containing `main.lua` and the `Players`, `Activity`, `Houses`, `ForSale`, `Regrades` and `Inventory` folders. Each of those is synced if it's there; one the addon hasn't made yet is skipped until you stop and start again. Leave empty to skip player, activity, house, for-sale, regrade and inventory uploads. |
    | **RaidsDB addon**  | The RaidsDB addon folder: the one containing `main.lua` and a `Raids` or `Instances` folder. Leave empty to skip raid and instance uploads. |
    | **Server URL**     | The server's base address, e.g. `https://playerdb.blackatom.win` (no `/api/...` on the end). |
    | **User ID**        | Your PlayerDB user ID (a number). |
@@ -45,7 +46,7 @@ You can sync either addon; leave the other empty. Regrades used to come from the
    - `C:\AAClassic\Documents\Addon\`
    - on Linux, inside the game's Wine prefix, e.g. `~/.wine/drive_c/AAClassic/Documents/Addon/`
 
-   If you pick the `Players`, `Houses`, `ForSale`, `Regrades`, `Inventory`, `Raids` or `Instances` folder by mistake, the app selects the addon folder above it for you.
+   If you pick the `Players`, `Activity`, `Houses`, `ForSale`, `Regrades`, `Inventory`, `Raids` or `Instances` folder by mistake, the app selects the addon folder above it for you.
 
    Under each folder the addon's version is shown in green (e.g. `2.5.0`), read from `addon_version` in its most recently written data file. It's read again whenever the folder changes and after each upload, so it follows addon updates. Nothing is shown if the folder isn't an addon's yet, or if its newest five data files have no version.
 
@@ -108,17 +109,18 @@ A tool takes the picture; the app uses the first of these that is installed:
 
 If the addons were updated to a version the server doesn't take yet, the files they saved are rejected on every sync. **Clear addon data…** (at the bottom of the **Config** tab, while stopped) gets rid of them:
 
-- It moves every `*.dat` file in `PlayerDB\Players`, `PlayerDB\Houses`, `PlayerDB\ForSale`, `PlayerDB\Regrades`, `PlayerDB\Inventory`, `RaidsDB\Raids` and `RaidsDB\Instances` to the Recycle Bin, so they can be restored. This includes the addons' `_count.dat` and `_files.dat`. The folders and any other files are left alone.
+- It moves every `*.dat` file in `PlayerDB\Players`, `PlayerDB\Activity`, `PlayerDB\Houses`, `PlayerDB\ForSale`, `PlayerDB\Regrades`, `PlayerDB\Inventory`, `RaidsDB\Raids` and `RaidsDB\Instances` to the Recycle Bin, so they can be restored. This includes the addons' `_count.dat` and `_files.dat`. The folders and any other files are left alone.
 - It first asks you to disable the addons (and reload, if you're in the game), as they'd otherwise save their old data straight back, and shows how many files each folder has. Click **Clean** to go ahead or **Nevermind** to leave everything as it is. Once it's done, it reminds you to re-enable the addons.
 - The app forgets what it uploaded from those folders, so everything the addons collect from then on is uploaded as new.
 
 ## Rebuilding players
 
-**Rebuild players…** (at the bottom of the **Config** tab, next to **Clear addon data…**) fills the PlayerDB addon's `Players` folder with every player the server knows, so the addon starts from the server's list rather than only what you've seen yourself. It needs the **Rebuild** API flag on your account (the Players flag isn't enough).
+**Rebuild players…** (at the bottom of the **Config** tab, next to **Clear addon data…**) fills the PlayerDB addon's `Players` and `Activity` folders with every player the server knows, so the addon starts from the server's list rather than only what you've seen yourself. It needs the **Rebuild** API flag on your account (the Players flag isn't enough).
 
 - It only works while stopped: the button is off while syncing, and **Start** waits while the players are downloading.
-- It first downloads the players (`<server>/api/players/rebuild`), then asks you to disable the PlayerDB addon (and reload, if you're in the game), as it would otherwise save its old files over the new ones. It shows how many players it got and how many files are in `PlayerDB\Players` now. If some of those have changes that haven't been uploaded yet, it says so: click **Nevermind** and **Start** syncing first to keep them.
-- Click **Rebuild** to go ahead. The `*.dat` files in `PlayerDB\Players` (with `_count.dat` and `_files.dat`) are moved to the Recycle Bin, so they can be restored, and new ones are written as the addon writes them: one file per first two letters of the name (`ma.dat` for Madpeter), `_count.dat` and the addon's file index `_files.dat`. Each player is stamped with the installed addon's version.
+- It first downloads the players and when they were last seen (`<server>/api/players/rebuild`, asked once for each), then asks you to disable the PlayerDB addon (and reload, if you're in the game), as it would otherwise save its old files over the new ones. It shows how many players it got and how many files are in `PlayerDB\Players` and `PlayerDB\Activity` now. If some of those have changes that haven't been uploaded yet, it says so: click **Nevermind** and **Start** syncing first to keep them.
+- Click **Rebuild** to go ahead. The `*.dat` files in `PlayerDB\Players` and `PlayerDB\Activity` (with `_count.dat` and `_files.dat`) are moved to the Recycle Bin, so they can be restored, and new ones are written as the addon writes them: one file per first two letters of the name (`ma.dat` for Madpeter) in each, the addon's file index `_files.dat` in each, and `_count.dat` in `Players`. `Players` gets each player's details, `Activity` when they were last seen (with `source = "website"`, which the addon replaces the next time it sees them). Each entry is stamped with the installed addon's version.
+- It needs a server updated for PlayerDB 4.0.0; an older one is reported as not sending players and their activity apart yet, and nothing is changed.
 - The new files count as uploaded, as the server already has them; once the addon adds to a file, it's uploaded as usual, and the players it had from the server change nothing there.
 - Once it's done, it reminds you to re-enable the addon.
 
@@ -215,10 +217,10 @@ To keep the settings somewhere else (to try the app without touching your real o
 
 | Message | What to do |
 |---------|------------|
-| *This doesn't look like the PlayerDB/RaidsDB addon folder* | Pick the addon's own folder, the one with `main.lua` in it. If the `Players`, `Houses`, `ForSale`, `Regrades`, `Inventory`, `Raids` or `Instances` folder doesn't exist yet, run the game with the addon enabled first so it creates it. |
+| *This doesn't look like the PlayerDB/RaidsDB addon folder* | Pick the addon's own folder, the one with `main.lua` in it. If the `Players`, `Activity`, `Houses`, `ForSale`, `Regrades`, `Inventory`, `Raids` or `Instances` folder doesn't exist yet, run the game with the addon enabled first so it creates it. |
 | *Server refused every upload … check the user ID, API key and PC clock* | Check your user ID and API key, and that the API flag for that kind of upload (e.g. *Instances*) is on for your account; the server gives the same refusal for each. Uploads are signed with your PC's time, so make sure Windows has the right time (Settings → Time & language → **Sync now**). |
 | *Failing (3x) – next try …* | The server is down or unreachable. The app keeps retrying on its own; check the Server URL if it never recovers. |
-| *Regrades: skipped, the PlayerDB addon has no Regrades folder yet* (or Players/Houses/ForSale/Inventory/Raids/Instances) | The addon hasn't saved any of those yet. Play with the addon enabled until it creates the folder, then click **Stop** and **Start**. |
+| *Regrades: skipped, the PlayerDB addon has no Regrades folder yet* (or Players/Activity/Houses/ForSale/Inventory/Raids/Instances) | The addon hasn't saved any of those yet. Play with the addon enabled until it creates the folder, then click **Stop** and **Start**. |
 | *Server rejected … RaidsDB 1.4.0 or newer is needed: update the addon* (or another addon and version) | The files were saved by an addon version older than the server takes. Update the addon; if the old files keep being rejected, use [Clear addon data…](#clearing-addon-data). |
 | No version shown under a folder | The folder isn't an addon folder, or the addon hasn't written a data file with `addon_version` yet. Syncing still works. |
 | *Demo OCR requested but the game window is …, it needs to be 2560x1440 (the size picked under Screenshots)* | Set the game to a window or full screen resolution of the size picked in **Game screen size** (or pick the size the game is at) and click the DemoOCR icon again. |

@@ -30,6 +30,7 @@ namespace PlayerDBSync
         private bool _disposed;
 
         private readonly SyncJob _players;
+        private readonly SyncJob _activity;
         private readonly SyncJob _houses;
         private readonly SyncJob _forSale;
         private readonly SyncJob _regrades;
@@ -85,6 +86,7 @@ namespace PlayerDBSync
             _demoOcrSize = DemoOcr.SizeFrom(settings.DemoOcrSize);
 
             _players = new SyncJob("Players", inRaidsDb: false, AppSettings.PlayersFolder, "/api/players", settings.SyncedFiles, Log);
+            _activity = new SyncJob("Activity", inRaidsDb: false, AppSettings.ActivityFolder, "/api/activity", settings.ActivitySyncedFiles, Log);
             _houses = new SyncJob("Houses", inRaidsDb: false, AppSettings.HousesFolder, "/api/houses", settings.HouseSyncedFiles, Log, Schedule.HouseSyncInterval);
             _forSale = new SyncJob("For sale", inRaidsDb: false, AppSettings.ForSaleFolder, "/api/forsale", settings.ForSaleSyncedFiles, Log, Schedule.ForSaleSyncInterval,
                 ForSaleDebugFiles);
@@ -110,7 +112,7 @@ namespace PlayerDBSync
         /// <summary>True from <see cref="Start"/> until <see cref="Stop"/>.</summary>
         public bool Syncing => _cts != null;
 
-        public IReadOnlyList<SyncJob> Jobs => [_players, _houses, _forSale, _regrades, _inventory, _raids, _instances];
+        public IReadOnlyList<SyncJob> Jobs => [_players, _activity, _houses, _forSale, _regrades, _inventory, _raids, _instances];
 
         public IReadOnlyList<PeriodicTask> Tasks => [_ignoreList, _imageUploads, _demoOcrUploads];
 
@@ -210,8 +212,8 @@ namespace PlayerDBSync
             }
             if (Rebuilding)
             {
-                // The Players folder is about to be rewritten; wait for the rebuild.
-                return (new("Wait for the rebuild of the Players folder to finish.", InputField.AddonFolder), Task.CompletedTask);
+                // The Players and Activity folders are about to be rewritten; wait for the rebuild.
+                return (new(RebuildRunning, InputField.AddonFolder), Task.CompletedTask);
             }
             if (AddonFolders.Check(input) is { } problem)
             {
@@ -240,6 +242,7 @@ namespace PlayerDBSync
             SaveSettings();
 
             _settings.SyncTarget = Retarget(_players, _settings.SyncTarget);
+            _settings.ActivitySyncTarget = Retarget(_activity, _settings.ActivitySyncTarget);
             _settings.HouseSyncTarget = Retarget(_houses, _settings.HouseSyncTarget);
             _settings.ForSaleSyncTarget = Retarget(_forSale, _settings.ForSaleSyncTarget);
             _settings.RegradeSyncTarget = Retarget(_regrades, _settings.RegradeSyncTarget);
@@ -344,13 +347,16 @@ namespace PlayerDBSync
             {
                 return oldTarget;
             }
-            var target = $"{job.Folder}|{job.Url}|{_credentials.UserId}";
+            var target = Target(job.Folder, job.Url, _credentials.UserId);
             if (!string.Equals(oldTarget, target, StringComparison.OrdinalIgnoreCase))
             {
                 job.SyncedFiles.Clear();
             }
             return target;
         }
+
+        /// <summary>What a job's sync records are kept for: its folder, its endpoint and the user.</summary>
+        private static string Target(string folder, string url, long userId) => $"{folder}|{url}|{userId}";
 
         // ---- the scheduled work ----
 
@@ -753,7 +759,7 @@ namespace PlayerDBSync
         // ---- clearing the addons' data ----
 
         /// <summary>
-        ///  The *.dat files in each addon data folder that exists (Players, Houses, ForSale, Regrades, Inventory, Raids, Instances), for
+        ///  The *.dat files in each addon data folder that exists (Players, Activity, Houses, ForSale, Regrades, Inventory, Raids, Instances), for
         ///  <see cref="Clear"/> to move to the Recycle Bin or Trash; not the addon's file index (<see cref="DatUploader.IndexFile"/>).
         /// </summary>
         public List<ClearFolder> PlanClear(SyncInput input) => Jobs
@@ -802,7 +808,10 @@ namespace PlayerDBSync
             return new ClearResult(cleared, failed, summary);
         }
 
-        // ---- rebuilding the Players folder ----
+        // ---- rebuilding the Players and Activity folders ----
+
+        /// <summary>Why sync can't start while <see cref="Rebuilding"/>.</summary>
+        public const string RebuildRunning = "Wait for the rebuild of the Players and Activity folders to finish.";
 
         /// <summary>True while <see cref="PlanRebuildAsync"/> is downloading; sync doesn't start meanwhile.</summary>
         public bool Rebuilding { get; private set; }
@@ -810,14 +819,14 @@ namespace PlayerDBSync
         /// <summary>The first thing wrong with the settings for a rebuild: those for syncing, with a PlayerDB addon folder.</summary>
         public static InputProblem? CheckRebuild(SyncInput input) =>
             input.AddonFolder.Trim().Length == 0
-                ? new("Select the PlayerDB addon folder to rebuild its Players folder.", InputField.AddonFolder)
+                ? new("Select the PlayerDB addon folder to rebuild its Players and Activity folders.", InputField.AddonFolder)
                 : AddonFolders.Check(input);
 
         /// <summary>
-        ///  Downloads every player the server knows, for <see cref="Rebuild"/> to write as the PlayerDB addon's Players folder,
-        ///  and finds the files there now and how many of them have changes not uploaded yet. Nothing is changed. Only while
-        ///  not syncing (nor already rebuilding); otherwise, or if the settings are wrong or the download fails, the reason is
-        ///  returned.
+        ///  Downloads every player the server knows and when they were last seen, for <see cref="Rebuild"/> to write as the
+        ///  PlayerDB addon's Players and Activity folders, and finds the files there now and how many of them have changes not
+        ///  uploaded yet. Nothing is changed. Only while not syncing (nor already rebuilding); otherwise, or if the settings are
+        ///  wrong or the download fails, the reason is returned.
         /// </summary>
         public async Task<(RebuildPlan? Plan, string? Error)> PlanRebuildAsync(SyncInput input, CancellationToken ct = default)
         {
@@ -840,30 +849,42 @@ namespace PlayerDBSync
                 var url = AppSettings.NormalizeBaseUrl(input.Url);
                 var credentials = new ApiCredentials(long.Parse(input.UserId.Trim()), input.ApiKey);
                 Log("Rebuild: downloading every player…");
-                var (players, serverVersion, error) = await PlayerRebuild.DownloadAsync(url + PlayerRebuild.EndpointPath, credentials, ct);
-                if (players == null)
+                var (players, activity, serverVersion, error) = await PlayerRebuild.DownloadAsync(url + PlayerRebuild.EndpointPath, credentials, ct);
+                if (players == null || activity == null)
                 {
                     Log($"Rebuild: couldn't download the players: {error}");
                     return (null, error);
                 }
-                Log($"Rebuild: downloaded {Words.Count(players.Count, "player")}");
+                Log($"Rebuild: downloaded {Words.Count(players.Count, "player")} and when {Words.Count(activity.Count, "player")} {(activity.Count == 1 ? "was" : "were")} last seen");
 
                 var addonFolder = input.AddonFolder.Trim();
-                var folder = Path.Combine(addonFolder, AppSettings.PlayersFolder);
-                var oldFiles = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.dat", SearchOption.TopDirectoryOnly) : [];
-                // As Start would record the Players sync against.
-                var target = $"{folder}|{url}{_players.EndpointPath}|{credentials.UserId}";
-                var records = string.Equals(_settings.SyncTarget, target, StringComparison.OrdinalIgnoreCase) ? _settings.SyncedFiles : null;
-                int unsynced = oldFiles.Count(f => !DatUploader.IsIgnored(f) && !IsUploaded(f, records));
                 // Stamped as the installed addon would stamp them; failing that, the version the server takes.
                 var version = AddonVersion.Installed(addonFolder) ?? serverVersion
-                    ?? AddonVersion.Newest(addonFolder, [AppSettings.PlayersFolder]) ?? "unknown";
-                return (new RebuildPlan(folder, players, version, oldFiles, unsynced, target), null);
+                    ?? AddonVersion.Newest(addonFolder, [AppSettings.PlayersFolder, AppSettings.ActivityFolder]) ?? "unknown";
+                var playersFolder = PlanFolder(_players, _settings.SyncTarget, addonFolder, url, credentials, PlayerRebuild.PlayerFiles(players, version));
+                var activityFolder = PlanFolder(_activity, _settings.ActivitySyncTarget, addonFolder, url, credentials, PlayerRebuild.ActivityFiles(activity, version));
+                return (new RebuildPlan(players.Count, playersFolder.Folder, activityFolder.Folder, version, playersFolder.Unsynced + activityFolder.Unsynced), null);
             }
             finally
             {
                 Rebuilding = false;
             }
+        }
+
+        /// <summary>
+        ///  <paramref name="job"/>'s folder to rebuild with <paramref name="files"/>, the files there now, and how many of them have
+        ///  changes not uploaded yet, by its records if they were made for the same target (<paramref name="oldTarget"/>).
+        /// </summary>
+        private static (RebuildFolder Folder, int Unsynced) PlanFolder(SyncJob job, string oldTarget, string addonFolder, string url,
+            ApiCredentials credentials, SortedDictionary<string, string> files)
+        {
+            var folder = Path.Combine(addonFolder, job.DataFolderName);
+            var oldFiles = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.dat", SearchOption.TopDirectoryOnly) : [];
+            // As Start would record the job against.
+            var target = Target(folder, url + job.EndpointPath, credentials.UserId);
+            var records = string.Equals(oldTarget, target, StringComparison.OrdinalIgnoreCase) ? job.SyncedFiles : null;
+            int unsynced = oldFiles.Count(f => !DatUploader.IsIgnored(f) && !IsUploaded(f, records));
+            return (new RebuildFolder(folder, files, oldFiles, target), unsynced);
         }
 
         /// <summary>Whether <paramref name="path"/> is as it was last uploaded, by <paramref name="records"/> (none: it isn't).</summary>
@@ -890,9 +911,10 @@ namespace PlayerDBSync
         }
 
         /// <summary>
-        ///  Writes the Players folder afresh from <paramref name="plan"/>: its files now are moved to the Recycle Bin (or the
-        ///  Trash) first, so they can be restored, then the players' files, _count.dat and _files.dat are written. The new files
-        ///  are recorded as uploaded, as the server already has them. Not while syncing: the addon's folder would change under it.
+        ///  Writes the Players and Activity folders afresh from <paramref name="plan"/>: the files in each now are moved to the
+        ///  Recycle Bin (or the Trash) first, so they can be restored, then the new ones are written (with _files.dat, and the
+        ///  Players folder's _count.dat). The new files are recorded as uploaded, as the server already has them. Not while
+        ///  syncing: the addon's folders would change under it.
         /// </summary>
         public RebuildResult Rebuild(RebuildPlan plan)
         {
@@ -902,8 +924,36 @@ namespace PlayerDBSync
             }
 
             var failed = new List<string>();
+            var (playersTrashed, playersWritten) = RebuildFolder(plan.PlayersFolder, _players, _settings.SyncTarget,
+                target => _settings.SyncTarget = target, failed);
+            var (activityTrashed, activityWritten) = RebuildFolder(plan.ActivityFolder, _activity, _settings.ActivitySyncTarget,
+                target => _settings.ActivitySyncTarget = target, failed);
+            SaveSettings();
+
+            int written = playersWritten + activityWritten;
+            int trashed = playersTrashed + activityTrashed;
+            var bin = OperatingSystem.IsWindows() ? "Recycle Bin" : "Trash";
+            var summary = $"Rebuilt the Players and Activity folders: {Words.Count(plan.Players, "player")} in {Words.Count(written, "file")}"
+                + (trashed > 0 ? $", the {Words.Count(trashed, "old file")} moved to the {bin}" : "");
+            Log(summary);
+            foreach (var failure in failed)
+            {
+                Log($"Rebuild: couldn't write or clear {failure}");
+            }
+            AddonDataChanged?.Invoke();
+            return new RebuildResult(plan.Players, written, trashed, failed, summary);
+        }
+
+        /// <summary>
+        ///  Moves <paramref name="folder"/>'s old files to the Recycle Bin or Trash and writes its new ones, recording them as
+        ///  uploaded in <paramref name="job"/>'s records (cleared first if they were for another target). What couldn't be
+        ///  done is added to <paramref name="failed"/>.
+        /// </summary>
+        private static (int Trashed, int Written) RebuildFolder(RebuildFolder folder, SyncJob job, string oldTarget,
+            Action<string> setTarget, List<string> failed)
+        {
             int trashed = 0;
-            foreach (var file in plan.OldFiles)
+            foreach (var file in folder.OldFiles)
             {
                 try
                 {
@@ -916,24 +966,24 @@ namespace PlayerDBSync
                 }
             }
 
-            if (!string.Equals(_settings.SyncTarget, plan.Target, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(oldTarget, folder.Target, StringComparison.OrdinalIgnoreCase))
             {
-                _settings.SyncedFiles.Clear();
-                _settings.SyncTarget = plan.Target;
+                job.SyncedFiles.Clear();
+                setTarget(folder.Target);
             }
-            foreach (var file in plan.OldFiles)
+            foreach (var file in folder.OldFiles)
             {
-                _settings.SyncedFiles.Remove(Path.GetFileName(file));
+                job.SyncedFiles.Remove(Path.GetFileName(file));
             }
 
             int written = 0;
             var now = DateTime.UtcNow;
             try
             {
-                Directory.CreateDirectory(plan.PlayersFolder);
-                foreach (var (name, text) in PlayerRebuild.Files(plan.Players, plan.AddonVersion))
+                Directory.CreateDirectory(folder.Path);
+                foreach (var (name, text) in folder.Files)
                 {
-                    var path = Path.Combine(plan.PlayersFolder, name);
+                    var path = Path.Combine(folder.Path, name);
                     try
                     {
                         FileHelper.WriteAtomic(path, text);
@@ -941,7 +991,7 @@ namespace PlayerDBSync
                         if (!DatUploader.IsIgnored(name))
                         {
                             var info = new FileInfo(path);
-                            _settings.SyncedFiles[name] = new SyncRecord
+                            job.SyncedFiles[name] = new SyncRecord
                             {
                                 Hash = PlayerRebuild.Hash(text), Size = info.Length, LastWriteUtc = info.LastWriteTimeUtc, SyncedAtUtc = now,
                             };
@@ -955,21 +1005,10 @@ namespace PlayerDBSync
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                failed.Add($"{plan.PlayersFolder}: {ex.Message}");
+                failed.Add($"{folder.Path}: {ex.Message}");
             }
-            _players.Uploader.ResetCache();
-            SaveSettings();
-
-            var bin = OperatingSystem.IsWindows() ? "Recycle Bin" : "Trash";
-            var summary = $"Rebuilt the Players folder: {Words.Count(plan.Players.Count, "player")} in {Words.Count(written, "file")}"
-                + (trashed > 0 ? $", the {Words.Count(trashed, "old file")} moved to the {bin}" : "");
-            Log(summary);
-            foreach (var failure in failed)
-            {
-                Log($"Rebuild: couldn't write or clear {failure}");
-            }
-            AddonDataChanged?.Invoke();
-            return new RebuildResult(plan.Players.Count, written, trashed, failed, summary);
+            job.Uploader.ResetCache();
+            return (trashed, written);
         }
 
         // ---- logging and the window's thread ----

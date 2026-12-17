@@ -83,7 +83,7 @@ namespace PlayerDBSync.Tests
                 .Distinct()
                 .Order();
 
-            Assert.Equal(["blobdat", "names", "secret", "sextant", "unixtime", "userid"], read);
+            Assert.Equal(["blobdat", "kind", "names", "secret", "sextant", "unixtime", "userid"], read);
         }
 
         [Fact]
@@ -152,6 +152,7 @@ namespace PlayerDBSync.Tests
             { "/api/raids/ignored", "PlayerDBSync.RaidIgnoreList+Response" },
             { "/api/players/rebuild", "PlayerDBSync.PlayerRebuild+Response" },
             { "/api/players/rebuild", "PlayerDBSync.PlayerRebuild+Entry" },
+            { "/api/players/rebuild", "PlayerDBSync.PlayerRebuild+ActivityEntry" },
         };
 
         [Theory]

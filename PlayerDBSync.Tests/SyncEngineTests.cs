@@ -92,6 +92,30 @@ namespace PlayerDBSync.Tests
         }
 
         [Fact]
+        public async Task UploadsPlayerDbActivityToItsOwnEndpoint()
+        {
+            var activity = Path.Combine(_playerDb.Path, "Activity");
+            Directory.CreateDirectory(activity);
+            File.WriteAllText(Path.Combine(activity, "ma.dat"),
+                "{ { name = \"Madpeter\", addon_version = \"4.0.0\", source = \"chat\", last_seen = \"1797480064\", }, }");
+            File.WriteAllText(Path.Combine(activity, "_files.dat"), "{ \"PlayerDB/Activity/ma.dat\", }");
+            var engine = Engine();
+
+            var (problem, firstRuns) = engine.Start(Input(), false, false);
+            await firstRuns;
+
+            Assert.Null(problem);
+            var request = Assert.Single(_server.Requests, r => r.Path == "/api/activity");
+            Assert.Null(request.Rejection);
+            Assert.Contains("source = \"chat\"", Assert.Single(request.Blobs.Select(System.Text.Encoding.UTF8.GetString)));
+            // the Players folder's file still goes to its own endpoint, and each is recorded apart
+            Assert.Single(_server.Requests, r => r.Path == "/api/players");
+            Assert.Equal(["ma.dat"], engine.Settings.ActivitySyncedFiles.Keys);
+            Assert.Equal(["ab.dat"], engine.Settings.SyncedFiles.Keys);
+            Assert.Contains(_log, line => line.StartsWith("Activity: watching "));
+        }
+
+        [Fact]
         public async Task UploadsPlayerDbHousesEvery8Seconds()
         {
             var houses = Path.Combine(_playerDb.Path, "Houses");

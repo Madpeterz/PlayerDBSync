@@ -22,9 +22,12 @@ namespace PlayerDBSync
             Timeout = TimeSpan.FromSeconds(100),
         };
 
-        /// <summary>Posts <paramref name="fields"/> (each a string or string[]), signed, in the order the secret covers them.</summary>
+        /// <summary>
+        ///  Posts <paramref name="fields"/> (each a string or string[]), signed, in the order the secret covers them, and
+        ///  <paramref name="unsigned"/>, fields the secret doesn't cover (such as the rebuild's kind).
+        /// </summary>
         public static Task<HttpResponseMessage> PostAsync(string url, ApiCredentials credentials,
-            IReadOnlyList<(string Name, object Value)> fields, CancellationToken ct)
+            IReadOnlyList<(string Name, object Value)> fields, CancellationToken ct, IReadOnlyList<(string Name, string Value)>? unsigned = null)
         {
             var unixtime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var signed = string.Concat(fields.Select(f => f.Value switch
@@ -37,6 +40,10 @@ namespace PlayerDBSync
                 Encoding.UTF8.GetBytes($"{credentials.UserId}{signed}{credentials.ApiKey}{unixtime}")));
 
             var payload = fields.ToDictionary(f => f.Name, f => f.Value);
+            foreach (var (name, value) in unsigned ?? [])
+            {
+                payload[name] = value;
+            }
             payload["userid"] = credentials.UserId;
             payload["unixtime"] = unixtime;
             payload["secret"] = secret;
