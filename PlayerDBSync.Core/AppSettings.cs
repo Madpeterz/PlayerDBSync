@@ -149,6 +149,29 @@ namespace PlayerDBSync
         }
 
         /// <summary>Strips a trailing slash or an old players endpoint path, leaving the server's base URL.</summary>
+        /// <summary>
+        ///  The development server's host: syncing to it is asked about first. Only this host: the real server,
+        ///  <see cref="DefaultUrl"/>, is under it.
+        /// </summary>
+        public const string DevServerHost = "blackatom.win";
+
+        public const string DevServerWarning = "This is the dev server, are you sure this is correct?";
+
+        /// <summary>Whether <paramref name="url"/> (with or without its https://) is on <see cref="DevServerHost"/> itself.</summary>
+        public static bool IsDevServer(string url)
+        {
+            url = url.Trim();
+            if (!url.Contains("://", StringComparison.Ordinal))
+            {
+                url = "https://" + url;
+            }
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            {
+                return false;
+            }
+            return uri.IdnHost.TrimEnd('.').Equals(DevServerHost, StringComparison.OrdinalIgnoreCase);
+        }
+
         public static string NormalizeBaseUrl(string url)
         {
             url = url.Trim().TrimEnd('/');

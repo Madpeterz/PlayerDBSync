@@ -72,6 +72,8 @@ namespace PlayerDBSync
             _engine.Logged += Log;
             _engine.StatusChanged += ShowStatus;
             _engine.AddonDataChanged += () => _ = RefreshVersionsAsync();
+            // Tiles for what the account's API flags allow.
+            _engine.AccessChanged += () => ShowScheduleRows(_engine.Syncing);
             Disposed += (_, _) => _engine.Dispose();
 
             ShowInfo();
@@ -192,6 +194,11 @@ namespace PlayerDBSync
             }
             txtUrl.Text = AppSettings.NormalizeBaseUrl(txtUrl.Text);
             input = CurrentInput();
+
+            if (!ConfirmServer(input.Url))
+            {
+                return;
+            }
 
             var (_, firstRuns) = _engine.Start(input, chkRaidScreenshots.Checked, chkDemoOcr.Checked);
             SetInputsEnabled(false);
@@ -671,6 +678,52 @@ namespace PlayerDBSync
         }
 
         private void btnOpenScreenshots_Click(object? sender, EventArgs e) => OpenFolder(RaidScreenshot.OutputFolder);
+
+        // The dev server address the user said was right, so a stop and start doesn't ask again.
+        private string? _confirmedDevServer;
+        // While the question is open: starting from the tray meanwhile does nothing.
+        private bool _askingServer;
+
+        /// <summary>Asks before syncing to the dev server (<see cref="AppSettings.IsDevServer"/>); true to go ahead.</summary>
+        private bool ConfirmServer(string url)
+        {
+            if (!AppSettings.IsDevServer(url) || string.Equals(url, _confirmedDevServer, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (_askingServer)
+            {
+                return false;
+            }
+            // From the tray or when the app starts: the question needs the window.
+            ShowFromTray();
+            var start = new TaskDialogButton("Start");
+            var cancel = TaskDialogButton.Cancel;
+            TaskDialogButton answer;
+            _askingServer = true;
+            try
+            {
+                answer = TaskDialog.ShowDialog(this, new TaskDialogPage
+                {
+                    Caption = "PlayerDB Sync",
+                    Heading = AppSettings.DevServerWarning,
+                    Text = $"The server address is {url}",
+                    Icon = TaskDialogIcon.Warning,
+                    Buttons = { start, cancel },
+                    DefaultButton = cancel,
+                });
+            }
+            finally
+            {
+                _askingServer = false;
+            }
+            if (answer != start)
+            {
+                return false;
+            }
+            _confirmedDevServer = url;
+            return true;
+        }
 
         private void StopSync()
         {

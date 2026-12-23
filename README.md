@@ -22,7 +22,7 @@ You can sync either addon; leave the other empty. Regrades used to come from the
 
 - **Windows** 10 or 11 (64-bit), or **Linux** (64-bit; see [Linux](#linux)). Nothing else to install for the app itself; the .NET runtime is bundled.
 - The PlayerDB or RaidsDB addon (or both) installed in ArcheAge Classic.
-- Your PlayerDB **user ID** and **API key**, with API access on for your account. Each kind of upload (Players, which covers Activity too, Houses, For sale, Regrades, Inventory, Raids, Instances, Demo OCR) also has its own API flag on the site; uploads of a kind whose flag is off are refused. [Rebuilding players](#rebuilding-players) needs the **Rebuild** flag.
+- Your PlayerDB **user ID** and **API key**, with API access on for your account. Each kind of upload (Players, which covers Activity too, Houses, For sale, Regrades, Inventory, Raids, Instances, Demo OCR) also has its own API flag on the site; the app asks the site which flags you have when sync starts and every 10 minutes, and leaves out (with no tile, and a line in the log) whatever yours don't allow, picking it up again once the flag is on. With API access off nothing is uploaded. [Rebuilding players](#rebuilding-players) needs the **Rebuild** flag.
 
 ## Setup
 
@@ -218,7 +218,7 @@ To keep the settings somewhere else (to try the app without touching your real o
 | Message | What to do |
 |---------|------------|
 | *This doesn't look like the PlayerDB/RaidsDB addon folder* | Pick the addon's own folder, the one with `main.lua` in it. If the `Players`, `Activity`, `Houses`, `ForSale`, `Regrades`, `Inventory`, `Raids` or `Instances` folder doesn't exist yet, run the game with the addon enabled first so it creates it. |
-| *Server refused every upload … check the user ID, API key and PC clock* | Check your user ID and API key, and that the API flag for that kind of upload (e.g. *Instances*) is on for your account; the server gives the same refusal for each. Uploads are signed with your PC's time, so make sure Windows has the right time (Settings → Time & language → **Sync now**). |
+| *Server refused every upload … check the user ID, API key and PC clock* | Check your user ID and API key; the server gives the same refusal for each. (A kind of upload whose API flag is off isn't sent at all: the log says *…: off, your account doesn't have the … API flag*.) Uploads are signed with your PC's time, so make sure Windows has the right time (Settings → Time & language → **Sync now**). |
 | *Failing (3x) – next try …* | The server is down or unreachable. The app keeps retrying on its own; check the Server URL if it never recovers. |
 | *Regrades: skipped, the PlayerDB addon has no Regrades folder yet* (or Players/Activity/Houses/ForSale/Inventory/Raids/Instances) | The addon hasn't saved any of those yet. Play with the addon enabled until it creates the folder, then click **Stop** and **Start**. |
 | *Server rejected … RaidsDB 1.4.0 or newer is needed: update the addon* (or another addon and version) | The files were saved by an addon version older than the server takes. Update the addon; if the old files keep being rejected, use [Clear addon data…](#clearing-addon-data). |

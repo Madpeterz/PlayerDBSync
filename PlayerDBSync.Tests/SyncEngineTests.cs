@@ -476,5 +476,111 @@ namespace PlayerDBSync.Tests
             Assert.Equal(2, result.Failed.Count);
             Assert.Empty(engine.Settings.SyncedFiles);
         }
+
+        /// <summary>The fake server's /api/status answers with <paramref name="status"/>; everything else as usual.</summary>
+        private void StatusIs(Func<Reply> status) => _server.Respond = r => r.Path == ApiAccess.EndpointPath ? status() : null;
+
+        [Fact]
+        public async Task TurnsOffWhatTheAccountsApiFlagsDont()
+        {
+            StatusIs(() => FakePlayerDbServer.Status(true, "raids"));
+            var engine = Engine();
+            int changed = 0;
+            engine.AccessChanged += () => changed++;
+
+            var (_, firstRuns) = engine.Start(Input(_raidsDb.Path), false, false);
+            await firstRuns;
+
+            // asked for first, and nothing it doesn't allow sent
+            Assert.Equal(ApiAccess.EndpointPath, _server.Requests[0].Path);
+            Assert.DoesNotContain(_server.Requests, r => r.Path == "/api/players");
+            Assert.Contains(_server.Requests, r => r.Path == RaidIgnoreList.EndpointPath);
+            var players = engine.Jobs.Single(j => j.Name == "Players");
+            Assert.True(players.Available);
+            Assert.False(players.Enabled);
+            Assert.True(engine.Jobs.Single(j => j.Name == "Raids").Enabled);
+            Assert.Contains(_log, line => line.StartsWith("Players: off, your account doesn't have the Players API flag"));
+            // only what has its folder is mentioned
+            Assert.DoesNotContain(_log, line => line.StartsWith("Regrades: off"));
+            Assert.Equal(1, changed);
+            Assert.True(engine.Access.Known);
+        }
+
+        [Fact]
+        public async Task TurnsBackOnWhenTheFlagIs()
+        {
+            StatusIs(() => FakePlayerDbServer.Status(true));
+            var engine = Engine();
+            var (_, firstRuns) = engine.Start(Input(), false, false);
+            await firstRuns;
+            Assert.DoesNotContain(_server.Requests, r => r.Path == "/api/players");
+
+            StatusIs(() => FakePlayerDbServer.Status(true, "players"));
+            var access = engine.Tasks.Single(t => t.Label == "API access");
+            access.WaitUntil(DateTime.Now);
+            engine.Tick();
+
+            Assert.True(await WaitFor(() =>
+            {
+                engine.Tick();
+                return _server.Requests.Any(r => r.Path == "/api/players");
+            }));
+            Assert.Contains(_log, line => line == "Players: on again, your account now has the Players API flag");
+        }
+
+        [Fact]
+        public async Task SendsNothingWhileApiAccessIsOff()
+        {
+            StatusIs(() => FakePlayerDbServer.Status(false));
+            var engine = Engine();
+
+            var (_, firstRuns) = engine.Start(Input(_raidsDb.Path), false, false);
+            await firstRuns;
+
+            Assert.Equal([ApiAccess.EndpointPath], _server.Requests.Select(r => r.Path));
+            Assert.Contains(_log, line => line.StartsWith("API access is off for your account"));
+            Assert.DoesNotContain(_log, line => line.Contains(": off, "));
+            // still asked for, to see when it's back on
+            Assert.Equal(["API access"], engine.Scheduled.Where(e => e.Enabled).Select(e => e.Label));
+        }
+
+        [Fact]
+        public async Task TriesEverythingWithoutTheFlags()
+        {
+            // A server from before /api/status: everything is allowed, and that isn't a failure.
+            StatusIs(() => Reply.Text("Not Found", 404));
+            var engine = Engine();
+
+            var (_, firstRuns) = engine.Start(Input(), false, false);
+            await firstRuns;
+
+            Assert.Single(_server.Requests, r => r.Path == "/api/players");
+            Assert.False(engine.Tasks.Single(t => t.Label == "API access").Failing);
+            Assert.False(engine.Access.Known);
+
+            // One that can't answer: everything is tried, and the check fails until it can.
+            engine.Stop();
+            StatusIs(() => Reply.Text("down for maintenance", 503));
+            engine.Settings.SyncedFiles.Clear();
+            (_, firstRuns) = engine.Start(Input(), false, false);
+            await firstRuns;
+
+            Assert.Equal(2, _server.Requests.Count(r => r.Path == "/api/players"));
+            Assert.True(engine.Tasks.Single(t => t.Label == "API access").Failing);
+            Assert.Contains(_log, line => line.StartsWith("API access: couldn't check the account's API flags: 503"));
+        }
+
+        [Fact]
+        public async Task DoesNotRebuildWithoutTheRebuildFlag()
+        {
+            StatusIs(() => FakePlayerDbServer.Status(true, "players"));
+            var engine = Engine();
+
+            var (plan, error) = await engine.PlanRebuildAsync(Input(), TestContext.Current.CancellationToken);
+
+            Assert.Null(plan);
+            Assert.StartsWith("Your account doesn't have the Rebuild API flag", error);
+            Assert.DoesNotContain(_server.Requests, r => r.Path == PlayerRebuild.EndpointPath);
+        }
     }
 }

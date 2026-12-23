@@ -61,6 +61,13 @@ namespace PlayerDBSync
         private volatile bool _demoOcrOn;
         private volatile ScreenSize _demoOcrSize;
 
+        // The user's API flags, asked for when sync starts and every ApiAccessInterval: what they may not use isn't done.
+        private readonly PeriodicTask _apiAccess;
+        private ApiAccess _access = ApiAccess.Unknown;
+        // Mirror the flags the screenshot threads need, so they can read them: a screenshot that can't be uploaded isn't taken.
+        private volatile bool _raidsAllowed = true;
+        private volatile bool _demoOcrAllowed = true;
+
         // Snapshot of the server and credentials taken when sync starts, so edits to the boxes don't affect a running sync.
         private string _baseUrl = "";
         private ApiCredentials _credentials;
@@ -72,6 +79,12 @@ namespace PlayerDBSync
 
         /// <summary>An event's <see cref="TimedEvent.Status"/> changed.</summary>
         public event Action<TimedEvent>? StatusChanged;
+
+        /// <summary>
+        ///  The user's API flags changed what is done (<see cref="TimedEvent.Allowed"/>), so which events are
+        ///  <see cref="TimedEvent.Enabled"/> may have too.
+        /// </summary>
+        public event Action? AccessChanged;
 
         /// <summary>Files were uploaded, so the addon's version shown may have changed.</summary>
         public event Action? AddonDataChanged;
@@ -85,26 +98,28 @@ namespace PlayerDBSync
             _demoOcrOn = settings.DemoOcrScreenshots;
             _demoOcrSize = DemoOcr.SizeFrom(settings.DemoOcrSize);
 
-            _players = new SyncJob("Players", inRaidsDb: false, AppSettings.PlayersFolder, "/api/players", settings.SyncedFiles, Log);
-            _activity = new SyncJob("Activity", inRaidsDb: false, AppSettings.ActivityFolder, "/api/activity", settings.ActivitySyncedFiles, Log);
-            _houses = new SyncJob("Houses", inRaidsDb: false, AppSettings.HousesFolder, "/api/houses", settings.HouseSyncedFiles, Log, Schedule.HouseSyncInterval);
+            _players = new SyncJob("Players", inRaidsDb: false, AppSettings.PlayersFolder, "/api/players", settings.SyncedFiles, Log) { Scope = ApiScope.Players };
+            _activity = new SyncJob("Activity", inRaidsDb: false, AppSettings.ActivityFolder, "/api/activity", settings.ActivitySyncedFiles, Log) { Scope = ApiScope.Players };
+            _houses = new SyncJob("Houses", inRaidsDb: false, AppSettings.HousesFolder, "/api/houses", settings.HouseSyncedFiles, Log, Schedule.HouseSyncInterval) { Scope = ApiScope.Houses };
             _forSale = new SyncJob("For sale", inRaidsDb: false, AppSettings.ForSaleFolder, "/api/forsale", settings.ForSaleSyncedFiles, Log, Schedule.ForSaleSyncInterval,
-                ForSaleDebugFiles);
-            _regrades = new SyncJob("Regrades", inRaidsDb: false, AppSettings.RegradesFolder, "/api/regrades", settings.RegradeSyncedFiles, Log);
-            _inventory = new SyncJob("Inventory", inRaidsDb: false, AppSettings.InventoryFolder, "/api/inventory", settings.InventorySyncedFiles, Log);
-            _raids = new SyncJob("Raids", inRaidsDb: true, AppSettings.RaidsFolder, "/api/raids", settings.RaidSyncedFiles, Log);
-            _instances = new SyncJob("Instances", inRaidsDb: true, AppSettings.InstancesFolder, "/api/instances", settings.InstanceSyncedFiles, Log);
+                ForSaleDebugFiles) { Scope = ApiScope.ForSale };
+            _regrades = new SyncJob("Regrades", inRaidsDb: false, AppSettings.RegradesFolder, "/api/regrades", settings.RegradeSyncedFiles, Log) { Scope = ApiScope.Regrades };
+            _inventory = new SyncJob("Inventory", inRaidsDb: false, AppSettings.InventoryFolder, "/api/inventory", settings.InventorySyncedFiles, Log) { Scope = ApiScope.Inventory };
+            _raids = new SyncJob("Raids", inRaidsDb: true, AppSettings.RaidsFolder, "/api/raids", settings.RaidSyncedFiles, Log) { Scope = ApiScope.Raids };
+            _instances = new SyncJob("Instances", inRaidsDb: true, AppSettings.InstancesFolder, "/api/instances", settings.InstanceSyncedFiles, Log) { Scope = ApiScope.Instances };
 
             _imageUploader = new RaidImageUploader(m => Log($"Screenshots: {m}"));
             _demoOcrUploader = new DemoOcrUploader(m => Log($"Demo OCR: {m}"));
             _ignoreList = new PeriodicTask("Raids", "Raid ignore list", "couldn't update the item ignore list", "ignore list download working again",
-                Schedule.IgnoreListInterval, () => _raids.Enabled, RefreshIgnoreListAsync);
+                Schedule.IgnoreListInterval, () => _raids.Available, RefreshIgnoreListAsync) { Scope = ApiScope.Raids };
             _imageUploads = new PeriodicTask("Screenshots", "Screenshots", "couldn't upload", "uploading working again",
-                Schedule.UploadInterval, () => _raids.Enabled,
-                async ct => (await _imageUploader.UploadNextAsync(_baseUrl + RaidImageUploader.EndpointPath, _credentials, ct)).Error);
+                Schedule.UploadInterval, () => _raids.Available,
+                async ct => (await _imageUploader.UploadNextAsync(_baseUrl + RaidImageUploader.EndpointPath, _credentials, ct)).Error) { Scope = ApiScope.Raids };
             _demoOcrUploads = new PeriodicTask("Demo OCR", "Demo OCR", "couldn't upload", "uploading working again",
                 Schedule.UploadInterval, () => _demosFolder.Length > 0,
-                async ct => (await _demoOcrUploader.UploadNextAsync(_baseUrl + DemoOcrUploader.EndpointPath, _credentials, ct)).Error);
+                async ct => (await _demoOcrUploader.UploadNextAsync(_baseUrl + DemoOcrUploader.EndpointPath, _credentials, ct)).Error) { Scope = ApiScope.DemoOcr };
+            _apiAccess = new PeriodicTask("API access", "API access", "couldn't check the account's API flags", "checking the API flags working again",
+                Schedule.ApiAccessInterval, () => true, RefreshAccessAsync);
         }
 
         public AppSettings Settings => _settings;
@@ -114,7 +129,10 @@ namespace PlayerDBSync
 
         public IReadOnlyList<SyncJob> Jobs => [_players, _activity, _houses, _forSale, _regrades, _inventory, _raids, _instances];
 
-        public IReadOnlyList<PeriodicTask> Tasks => [_ignoreList, _imageUploads, _demoOcrUploads];
+        public IReadOnlyList<PeriodicTask> Tasks => [_ignoreList, _imageUploads, _demoOcrUploads, _apiAccess];
+
+        /// <summary>The user's API flags as the server last gave them this sync; <see cref="ApiAccess.Unknown"/> until it has.</summary>
+        public ApiAccess Access => _access;
 
         /// <summary>Everything that is done on a schedule, in the order its rows are shown.</summary>
         public IReadOnlyList<TimedEvent> Scheduled => [.. Jobs, .. Tasks];
@@ -182,7 +200,7 @@ namespace PlayerDBSync
         /// <summary>Says so in the log if raid screenshots were just switched on while syncing without the RaidsDB addon folder.</summary>
         public void NoteRaidScreenshotsSwitchedOn()
         {
-            if (Syncing && !_raids.Enabled)
+            if (Syncing && !_raids.Available)
             {
                 Log("Screenshots: needs the RaidsDB addon folder; stop and set it to use this");
             }
@@ -227,7 +245,7 @@ namespace PlayerDBSync
                 var addonFolder = (job.InRaidsDb ? input.RaidFolder : input.AddonFolder).Trim();
                 job.Folder = AddonFolders.DataFolder(addonFolder, job.DataFolderName);
                 job.Url = url + job.EndpointPath;
-                if (addonFolder.Length > 0 && !job.Enabled)
+                if (addonFolder.Length > 0 && !job.Available)
                 {
                     Log($"{job.Name}: skipped, the {job.AddonName} addon has no {job.DataFolderName} folder yet (stop and start again once it has)");
                 }
@@ -249,6 +267,15 @@ namespace PlayerDBSync
             _settings.InventorySyncTarget = Retarget(_inventory, _settings.InventorySyncTarget);
             _settings.RaidSyncTarget = Retarget(_raids, _settings.RaidSyncTarget);
             _settings.InstanceSyncTarget = Retarget(_instances, _settings.InstanceSyncTarget);
+
+            // Asked for again first thing (FirstRunsAsync): until then everything is allowed.
+            _access = ApiAccess.Unknown;
+            _raidsAllowed = true;
+            _demoOcrAllowed = true;
+            foreach (var ev in Scheduled)
+            {
+                ev.Allowed = true;
+            }
 
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
@@ -293,11 +320,20 @@ namespace PlayerDBSync
                 _screenshotThread = StartWatcher(_screenshotThread, "Raid screenshots", () => WatchScreenshotRequests(raidsFolder, token));
             }
 
-            var firstRuns = Task.WhenAll(Jobs.Select(RunSyncAsync)
+            return (null, FirstRunsAsync());
+        }
+
+        /// <summary>
+        ///  Everything done once when sync starts: the API flags first, so nothing the user may not use is sent (if they
+        ///  can't be had, everything is tried and the server turns away what it won't take), then the rest.
+        /// </summary>
+        private async Task FirstRunsAsync()
+        {
+            await RunAsync(_apiAccess);
+            await Task.WhenAll(Jobs.Select(RunSyncAsync)
                 .Append(RunAsync(_ignoreList))
                 .Append(StartImageUploadsAsync())
                 .Append(RunAsync(_demoOcrUploads)));
-            return (null, firstRuns);
         }
 
         public void Stop()
@@ -344,7 +380,7 @@ namespace PlayerDBSync
         /// </summary>
         private string Retarget(SyncJob job, string oldTarget)
         {
-            if (!job.Enabled)
+            if (!job.Available)
             {
                 return oldTarget;
             }
@@ -428,6 +464,71 @@ namespace PlayerDBSync
             }
             return null;
         }
+
+        /// <summary>Asks the server for the user's API flags and turns off what they don't have; returns why it couldn't, if it couldn't.</summary>
+        private async Task<string?> RefreshAccessAsync(CancellationToken ct)
+        {
+            var (access, error) = await ApiAccess.DownloadAsync(_baseUrl + ApiAccess.EndpointPath, _credentials, ct);
+            if (access == null)
+            {
+                // The flags it had are kept.
+                return error;
+            }
+            ApplyAccess(access);
+            return null;
+        }
+
+        /// <summary>
+        ///  Turns each event on or off by <paramref name="access"/>, saying so in the log for those that have their folder.
+        ///  One turned back on is done straight away.
+        /// </summary>
+        private void ApplyAccess(ApiAccess access)
+        {
+            var wasEnabled = _access.Enabled;
+            _access = access;
+            if (access.Enabled != wasEnabled)
+            {
+                Log(access.Enabled
+                    ? "API access is on again for your account"
+                    : $"API access is off for your account, so nothing is uploaded until an admin turns it on {FlagsAreSet}");
+            }
+
+            bool changed = false;
+            foreach (var ev in Scheduled)
+            {
+                var allowed = access.Allows(ev.Scope);
+                if (allowed == ev.Allowed)
+                {
+                    continue;
+                }
+                ev.Allowed = allowed;
+                changed = true;
+                if (!ev.Available)
+                {
+                    continue;
+                }
+                // With API access off, the line above says it for all of them.
+                if (access.Enabled)
+                {
+                    var flag = ApiScope.Label(ev.Scope!);
+                    Log(allowed
+                        ? $"{ev.Label}: on again, your account now has the {flag} API flag"
+                        : $"{ev.Label}: off, your account doesn't have the {flag} API flag {FlagsAreSet}");
+                }
+                if (allowed)
+                {
+                    ev.WaitUntil(DateTime.Now);
+                }
+            }
+            _raidsAllowed = access.Allows(ApiScope.Raids);
+            _demoOcrAllowed = access.Allows(ApiScope.DemoOcr);
+            if (changed)
+            {
+                AccessChanged?.Invoke();
+            }
+        }
+
+        private const string FlagsAreSet = "(an admin sets the API flags on the site's Users page)";
 
         /// <summary>When sync starts: scales down screenshots waiting from before, then uploads the first few.</summary>
         private async Task StartImageUploadsAsync()
@@ -568,7 +669,7 @@ namespace PlayerDBSync
 
             while (WaitForNextCheck(ct))
             {
-                if (!_screenshotsOn)
+                if (!_screenshotsOn || !_raidsAllowed)
                 {
                     continue;
                 }
@@ -645,7 +746,7 @@ namespace PlayerDBSync
 
             while (WaitForNextCheck(ct, Schedule.DemoOcrCheckInterval))
             {
-                if (!_demoOcrOn)
+                if (!_demoOcrOn || !_demoOcrAllowed)
                 {
                     continue;
                 }
@@ -851,6 +952,16 @@ namespace PlayerDBSync
             {
                 var url = AppSettings.NormalizeBaseUrl(input.Url);
                 var credentials = new ApiCredentials(long.Parse(input.UserId.Trim()), input.ApiKey);
+                // Not asked for without the flag; if the flags can't be had, the download says what's wrong.
+                var (access, _) = await ApiAccess.DownloadAsync(url + ApiAccess.EndpointPath, credentials, ct);
+                if (access != null && !access.Allows(ApiScope.Rebuild))
+                {
+                    var why = access.Enabled
+                        ? $"Your account doesn't have the Rebuild API flag {FlagsAreSet}."
+                        : $"API access is off for your account {FlagsAreSet}.";
+                    Log($"Rebuild: {why}");
+                    return (null, why);
+                }
                 Log("Rebuild: downloading every player…");
                 var (players, activity, serverVersion, error) = await PlayerRebuild.DownloadAsync(url + PlayerRebuild.EndpointPath, credentials, ct);
                 if (players == null || activity == null)

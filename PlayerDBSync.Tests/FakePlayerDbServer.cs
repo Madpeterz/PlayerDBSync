@@ -20,7 +20,7 @@ namespace PlayerDBSync.Tests
         /// <summary>sextant and one blobdat (DemoOcrUploadController).</summary>
         DemoOcr,
 
-        /// <summary>Nothing but the signature (RaidIgnoredItemsController, PlayerRebuildController).</summary>
+        /// <summary>Nothing but the signature (RaidIgnoredItemsController, PlayerRebuildController, StatusController).</summary>
         SendsBack,
     }
 
@@ -81,7 +81,15 @@ namespace PlayerDBSync.Tests
             ["/api/demoocr"] = EndpointKind.DemoOcr,
             ["/api/houses"] = EndpointKind.Upload,
             ["/api/forsale"] = EndpointKind.Upload,
+            ["/api/status"] = EndpointKind.SendsBack,
         };
+
+        /// <summary>Member::API_SCOPES: the API flags /api/status answers with.</summary>
+        public static readonly IReadOnlyList<string> ApiScopes = ["players", "regrades", "raids", "inventory", "demoocr", "instances", "houses", "forsale", "rebuild"];
+
+        /// <summary>StatusController's answer: API access, and the flags in <paramref name="on"/> on (all of them while it's off: off).</summary>
+        public static Reply Status(bool enabled, params string[] on) =>
+            Reply.Json(new { enabled, flags = ApiScopes.ToDictionary(s => s, s => enabled && on.Contains(s)) });
 
         // RaidImageStore::NAME_PATTERN, and its number of up to 6 digits
         public const string RaidImageNamePattern = @"^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})-(\d+)(?:-(?!t\d+(?:-|\.))([a-z0-9]{1,20}))?(?:-t(\d{1,6}))?\.webp$";
@@ -364,6 +372,10 @@ namespace PlayerDBSync.Tests
                         "activity" => Reply.Json(new { addon_version = (string?)null, kind = "activity", activity = Array.Empty<object>() }),
                         _ => Reply.Text("kind must be info or activity, or left out for both together", 422),
                     } : Reply.Json(new { addon_version = (string?)null, players = Array.Empty<object>() });
+
+                // StatusController: every flag on.
+                case EndpointKind.SendsBack when request.Path == "/api/status":
+                    return Status(true, [.. ApiScopes]);
 
                 case EndpointKind.SendsBack:
                     return Reply.Json(new { items = Array.Empty<string>() });

@@ -24,6 +24,9 @@ namespace PlayerDBSync
         public static readonly TimeSpan IgnoreListInterval = TimeSpan.FromMinutes(15);
         public static readonly TimeSpan UploadInterval = TimeSpan.FromSeconds(30);
 
+        // How often the site is asked which API flags the user has (the site asks for every 10 min or so).
+        public static readonly TimeSpan ApiAccessInterval = TimeSpan.FromMinutes(10);
+
         // How often GitHub is asked for a newer release, while the app runs.
         public static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
 
@@ -56,7 +59,17 @@ namespace PlayerDBSync
         /// <summary>"30–45 s", or "15 min" for a fixed interval, for the log and the Info page.</summary>
         public string Every => Schedule.Every(Interval, MaxInterval);
 
-        public abstract bool Enabled { get; }
+        /// <summary>Whether it's done this sync: <see cref="Available"/> and <see cref="Allowed"/>.</summary>
+        public bool Enabled => Available && Allowed;
+
+        /// <summary>Whether it has what it needs this sync (its folder), whatever the user's API flags.</summary>
+        public abstract bool Available { get; }
+
+        /// <summary>The API flag it needs (an <see cref="ApiScope"/>), or null for none.</summary>
+        public string? Scope { get; init; }
+
+        /// <summary>Whether the user's API flags allow it (<see cref="Scope"/>); true until the server says otherwise.</summary>
+        public bool Allowed { get; set; } = true;
         public bool Running { get; set; }
 
         // Its last run failed; its bar and status turn red, and clicking its row shows FailureDetails.
@@ -192,7 +205,7 @@ namespace PlayerDBSync
         // Taken when sync starts. An empty Folder means this job is skipped.
         public string Folder { get; set; } = "";
         public string Url { get; set; } = "";
-        public override bool Enabled => Folder.Length > 0;
+        public override bool Available => Folder.Length > 0;
         protected override string? Doing => $"Uploads changed files from {Folder} to {Url}.";
 
         // The last error logged, so a repeat isn't logged again.
@@ -210,7 +223,7 @@ namespace PlayerDBSync
         public string Name { get; } = name;
         public string Failure { get; } = failure;
         public string Recovered { get; } = recovered;
-        public override bool Enabled => enabled();
+        public override bool Available => enabled();
         public Func<CancellationToken, Task<string?>> Run { get; } = run;
 
         public string? LastError { get; set; }

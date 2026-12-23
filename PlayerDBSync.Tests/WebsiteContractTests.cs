@@ -102,7 +102,8 @@ namespace PlayerDBSync.Tests
                     EndpointKind.Upload => "$this->verifiedTables($request, '",
                     EndpointKind.RaidImages => "implode(',', $names) . implode(',', $blobs), self::SCREENSHOT_MAX_AGE_SECONDS)",
                     EndpointKind.DemoOcr => "$sextant . $blob, self::SCREENSHOT_MAX_AGE_SECONDS)",
-                    _ => @"\$this->verifiedMember\(\$request, '\w+', ''\)",
+                    // A download: its flag, or null for /api/status, which needs none.
+                    _ => @"\$this->verifiedMember\(\$request, (?:'\w+'|null), ''\)",
                 };
                 var signed = kind == EndpointKind.SendsBack ? Regex.IsMatch(controller, signing) : controller.Contains(signing);
                 Assert.True(signed, $"{path} isn't signed as the app signs it: expected {signing}");
@@ -153,6 +154,7 @@ namespace PlayerDBSync.Tests
             { "/api/players/rebuild", "PlayerDBSync.PlayerRebuild+Response" },
             { "/api/players/rebuild", "PlayerDBSync.PlayerRebuild+Entry" },
             { "/api/players/rebuild", "PlayerDBSync.PlayerRebuild+ActivityEntry" },
+            { "/api/status", "PlayerDBSync.ApiAccess+Response" },
         };
 
         [Theory]
@@ -168,6 +170,36 @@ namespace PlayerDBSync.Tests
 
             Assert.NotEmpty(keys);
             Assert.All(keys, key => Assert.True(controller.Contains($"'{key}'"), $"{Routes()[path]} doesn't reply with \"{key}\""));
+        }
+
+        [Fact]
+        public void TheApiFlagsAreTheSites()
+        {
+            // Member::API_SCOPES: each flag's key and the name the Users page gives it.
+            var scopes = Regex.Matches(Php("app/Models/Member.php").Split("API_SCOPES = [")[1].Split("];")[0], @"'(\w+)' => \['\w+', '([^']+)'\]")
+                .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+
+            Assert.Equal(FakePlayerDbServer.ApiScopes, scopes.Keys);
+            Assert.Equal(scopes.OrderBy(s => s.Key), ApiScope.Labels.OrderBy(s => s.Key));
+            Assert.Contains("response()->json(['enabled' => (bool) $member->apienabled, 'flags' => $member->apiFlags()])", Controller("/api/status"));
+        }
+
+        /// <summary>Each endpoint's flag in the site (its controller's scope) is the one the app turns it off by.</summary>
+        [Fact]
+        public void EachEndpointNeedsTheFlagTheAppChecks()
+        {
+            var engine = new SyncEngine(new AppSettings(), new FakeCapture(1, 1));
+            var scopes = engine.Jobs.ToDictionary(j => j.EndpointPath, j => j.Scope);
+            scopes[RaidImageUploader.EndpointPath] = engine.Tasks.Single(t => t.Label == "Screenshots").Scope;
+            scopes[DemoOcrUploader.EndpointPath] = engine.Tasks.Single(t => t.Label == "Demo OCR").Scope;
+            scopes[RaidIgnoreList.EndpointPath] = engine.Tasks.Single(t => t.Label == "Raid ignore list").Scope;
+            scopes[PlayerRebuild.EndpointPath] = ApiScope.Rebuild;
+
+            Assert.Equal(Routes().Keys.Where(p => p != ApiAccess.EndpointPath).Order(), scopes.Keys.Order());
+            foreach (var (path, scope) in scopes)
+            {
+                Assert.Matches($@"\$this->verified(?:Tables|Member)\(\$request, '{scope}'", Controller(path));
+            }
         }
 
         [Fact]

@@ -35,6 +35,19 @@ namespace PlayerDBSync.Tests
         [InlineData("https://playerdb.blackatom.win/API/Players", "https://playerdb.blackatom.win")]
         [InlineData("http://localhost:8000/sub", "http://localhost:8000/sub")]
         public void NormalizeBaseUrl(string url, string normalized) => Assert.Equal(normalized, AppSettings.NormalizeBaseUrl(url));
+
+        [Theory]
+        [InlineData("https://blackatom.win", true)]
+        [InlineData("http://blackatom.win:8080/sub", true)]
+        [InlineData("  BlackAtom.WIN/ ", true)]
+        [InlineData("https://blackatom.win.", true)]
+        // the real server is under it
+        [InlineData(AppSettings.DefaultUrl, false)]
+        [InlineData("https://notblackatom.win", false)]
+        [InlineData("https://blackatom.win.example.com", false)]
+        [InlineData("http://localhost:8000", false)]
+        [InlineData("", false)]
+        public void IsDevServer(string url, bool dev) => Assert.Equal(dev, AppSettings.IsDevServer(url));
     }
 
     public sealed class DemoLocationTests

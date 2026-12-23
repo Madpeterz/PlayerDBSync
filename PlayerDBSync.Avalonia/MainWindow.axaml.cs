@@ -58,6 +58,8 @@ namespace PlayerDBSync
             _engine.Logged += Log;
             _engine.StatusChanged += ShowStatus;
             _engine.AddonDataChanged += () => _ = RefreshVersionsAsync();
+            // Tiles for what the account's API flags allow.
+            _engine.AccessChanged += () => ShowScheduleRows(_engine.Syncing);
 
             if (!OperatingSystem.IsWindows())
             {
@@ -254,6 +256,11 @@ namespace PlayerDBSync
             txtUrl.Text = AppSettings.NormalizeBaseUrl(txtUrl.Text ?? "");
             input = CurrentInput();
 
+            if (!await ConfirmServerAsync(input.Url))
+            {
+                return;
+            }
+
             var (_, firstRuns) = _engine.Start(input, chkRaid.IsChecked == true, chkDemo.IsChecked == true);
             SetInputsEnabled(false);
             btnStart.Content = "Stop";
@@ -262,6 +269,42 @@ namespace PlayerDBSync
             ShowScheduleRows(true);
             _scheduleTimer.Start();
             await firstRuns;
+        }
+
+        // The dev server address the user said was right, so a stop and start doesn't ask again.
+        private string? _confirmedDevServer;
+        // While the question is open: starting from the tray meanwhile does nothing.
+        private bool _askingServer;
+
+        /// <summary>Asks before syncing to the dev server (<see cref="AppSettings.IsDevServer"/>); true to go ahead.</summary>
+        private async Task<bool> ConfirmServerAsync(string url)
+        {
+            if (!AppSettings.IsDevServer(url) || string.Equals(url, _confirmedDevServer, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (_askingServer)
+            {
+                return false;
+            }
+            // From the tray or when the app starts: the question needs the window.
+            ShowFromTray();
+            string? answer;
+            _askingServer = true;
+            try
+            {
+                answer = await Dialogs.AskAsync(this, "PlayerDB Sync", AppSettings.DevServerWarning, $"The server address is {url}", "Start", "Cancel");
+            }
+            finally
+            {
+                _askingServer = false;
+            }
+            if (answer != "Start")
+            {
+                return false;
+            }
+            _confirmedDevServer = url;
+            return true;
         }
 
         private void StopSync()
