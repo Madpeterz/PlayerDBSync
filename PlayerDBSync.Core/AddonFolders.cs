@@ -1,11 +1,11 @@
 namespace PlayerDBSync
 {
     /// <summary>The settings as typed in, before they're checked.</summary>
-    internal sealed record SyncInput(string AddonFolder, string RaidFolder, string Url, string UserId, string ApiKey, string StatsFolder = "")
+    internal sealed record SyncInput(string AddonFolder, string RaidFolder, string Url, string UserId, string ApiKey, string StatsFolder = "", string ChatFolder = "")
     {
         /// <summary>The folder typed in for <paramref name="addon"/>; "" if none.</summary>
         public string FolderOf(Addon addon) =>
-            (addon == AddonFolders.RaidsDb ? RaidFolder : addon == AddonFolders.RaidStats ? StatsFolder : AddonFolder).Trim();
+            (addon == AddonFolders.RaidsDb ? RaidFolder : addon == AddonFolders.RaidStats ? StatsFolder : addon == AddonFolders.GuildChat ? ChatFolder : AddonFolder).Trim();
     }
 
     /// <summary>
@@ -15,7 +15,7 @@ namespace PlayerDBSync
     internal sealed record Addon(string Name, string[] DataFolders, string? OwnFile = null);
 
     /// <summary>The box a problem is in.</summary>
-    internal enum InputField { AddonFolder, RaidFolder, StatsFolder, Url, UserId, ApiKey }
+    internal enum InputField { AddonFolder, RaidFolder, StatsFolder, ChatFolder, Url, UserId, ApiKey }
 
     internal sealed record InputProblem(string Message, InputField Field);
 
@@ -32,7 +32,10 @@ namespace PlayerDBSync
         // raidstats logs raid members' stats in a Players folder, as PlayerDB does its players; statlog.lua tells them apart.
         public static readonly Addon RaidStats = new("raidstats", [AppSettings.PlayersFolder], OwnFile: "statlog.lua");
 
-        private static readonly Addon[] All = [PlayerDb, RaidsDb, RaidStats];
+        // GuildChat keeps the last guild chat messages, and the guild they're from, in .data; guild.txt names the guild to record.
+        public static readonly Addon GuildChat = new("GuildChat", [AppSettings.ChatDataFolder], OwnFile: "guild.txt");
+
+        private static readonly Addon[] All = [PlayerDb, RaidsDb, RaidStats, GuildChat];
 
         /// <summary>
         ///  True if <paramref name="path"/> has the addon marker file, at least one of <paramref name="addon"/>'s data folders
@@ -49,10 +52,10 @@ namespace PlayerDBSync
             All.FirstOrDefault(a => a != addon && a.OwnFile != null && File.Exists(Path.Combine(path, a.OwnFile)));
 
         /// <summary>
-        ///  The raidstats folder beside the PlayerDB or RaidsDB one (the game keeps every addon in one folder), to fill in
-        ///  while none was ever set; "" if there is none.
+        ///  <paramref name="addon"/>'s folder beside one of <paramref name="addonFolders"/> (the game keeps every addon in one
+        ///  folder), to fill in while none was ever set; "" if there is none.
         /// </summary>
-        public static string FindRaidStats(params string[] addonFolders)
+        public static string FindBeside(Addon addon, params string[] addonFolders)
         {
             foreach (var folder in addonFolders)
             {
@@ -61,8 +64,8 @@ namespace PlayerDBSync
                 {
                     continue;
                 }
-                var path = Path.Combine(parent, RaidStats.Name);
-                if (IsAddonFolder(path, RaidStats))
+                var path = Path.Combine(parent, addon.Name);
+                if (IsAddonFolder(path, addon))
                 {
                     return path;
                 }
@@ -99,9 +102,9 @@ namespace PlayerDBSync
             // Any folder may be left empty to skip that sync, but not all of them.
             if (All.All(addon => input.FolderOf(addon).Length == 0))
             {
-                return new("Select a PlayerDB, RaidsDB or raidstats addon folder to sync.", InputField.AddonFolder);
+                return new("Select a PlayerDB, RaidsDB, raidstats or GuildChat addon folder to sync.", InputField.AddonFolder);
             }
-            foreach (var (addon, field) in new[] { (PlayerDb, InputField.AddonFolder), (RaidsDb, InputField.RaidFolder), (RaidStats, InputField.StatsFolder) })
+            foreach (var (addon, field) in new[] { (PlayerDb, InputField.AddonFolder), (RaidsDb, InputField.RaidFolder), (RaidStats, InputField.StatsFolder), (GuildChat, InputField.ChatFolder) })
             {
                 var folder = input.FolderOf(addon);
                 if (folder.Length > 0 && !IsAddonFolder(folder, addon))

@@ -3,7 +3,7 @@
         x:Class="PlayerDBSync.MainWindow"
         Title="PlayerDB Sync"
         Icon="avares://PlayerDBSync.Avalonia/Assets/app.ico"
-        Width="680" Height="660" MinWidth="600" MinHeight="480">
+        Width="680" Height="720" MinWidth="600" MinHeight="480">
 
   <Grid RowDefinitions="Auto,*">
 
@@ -34,7 +34,7 @@
         <Border Classes="card">
           <StackPanel>
             <TextBlock Classes="heading" Text="Addons" />
-            <Grid ColumnDefinitions="130,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <Grid ColumnDefinitions="130,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="muted" Text="PlayerDB addon" VerticalAlignment="Center" />
               <TextBox x:Name="txtFolder" Grid.Column="1" />
               <Button x:Name="btnBrowse" Grid.Column="2" Content="Browse…" />
@@ -49,6 +49,11 @@
               <TextBox x:Name="txtStatsFolder" Grid.Row="4" Grid.Column="1" />
               <Button x:Name="btnBrowseStats" Grid.Row="4" Grid.Column="2" Content="Browse…" />
               <TextBlock x:Name="lblStatsVersion" Grid.Row="5" Grid.Column="1" Classes="good" />
+
+              <TextBlock Grid.Row="6" Classes="muted" Text="GuildChat addon" VerticalAlignment="Center" />
+              <TextBox x:Name="txtChatFolder" Grid.Row="6" Grid.Column="1" />
+              <Button x:Name="btnBrowseChat" Grid.Row="6" Grid.Column="2" Content="Browse…" />
+              <TextBlock x:Name="lblChatVersion" Grid.Row="7" Grid.Column="1" Classes="good" />
             </Grid>
           </StackPanel>
         </Border>
@@ -125,7 +130,7 @@
               <TextBlock Text="PlayerDB Sync" FontSize="15" FontWeight="SemiBold" />
               <TextBlock x:Name="lblVersion" Classes="muted" VerticalAlignment="Bottom" />
             </StackPanel>
-            <TextBlock Text="Uploads what the PlayerDB, RaidsDB and raidstats addons collect to the PlayerDB site." TextWrapping="Wrap" />
+            <TextBlock Text="Uploads what the PlayerDB, RaidsDB, raidstats and GuildChat addons collect to the PlayerDB site." TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Orientation="Horizontal" Spacing="20">
                 <Button x:Name="lnkSite" Classes="link" Content="Open the site" />

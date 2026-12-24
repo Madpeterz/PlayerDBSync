@@ -216,6 +216,51 @@ namespace PlayerDBSync.Tests
             Assert.Contains(_log, line => line.StartsWith("Stats: off, your account doesn't have the Stats API flag"));
         }
 
+        /// <summary>A GuildChat addon folder, with its two data files.</summary>
+        private static TempFolder GuildChatFolder()
+        {
+            var folder = new TempFolder();
+            folder.Write("main.lua", "");
+            folder.Write("guild.txt", "{ guild = \"Tell No Tales\", }");
+            Directory.CreateDirectory(Path.Combine(folder.Path, ".data"));
+            File.WriteAllText(Path.Combine(folder.Path, ".data", "logguild.dat"), "{\r\n    guild = \"Tell No Tales\",\r\n}");
+            File.WriteAllText(Path.Combine(folder.Path, ".data", "chatlog.dat"), "{ { message = \"hello\", time = \"1798140801\", speaker = \"Ooai\", }, }");
+            return folder;
+        }
+
+        [Fact]
+        public async Task UploadsGuildChatEvery5Seconds()
+        {
+            using var chat = GuildChatFolder();
+            StatusIs(() => FakePlayerDbServer.Status(true, "guildchat"));
+            var engine = Engine();
+
+            var (problem, firstRuns) = engine.Start(Input() with { ChatFolder = chat.Path }, false, false);
+            await firstRuns;
+
+            Assert.Null(problem);
+            var request = Assert.Single(_server.Requests, r => r.Path == "/api/guildchat");
+            Assert.Null(request.Rejection);
+            Assert.Equal(2, request.Blobs.Count);
+            Assert.Equal(["chatlog.dat", "logguild.dat"], engine.Settings.ChatSyncedFiles.Keys.Order());
+            Assert.Equal(chat.Path, engine.Settings.ChatFolder);
+            Assert.Equal(TimeSpan.FromSeconds(5), engine.Jobs.Single(j => j.Name == "GuildChat").NextWait());
+        }
+
+        [Fact]
+        public async Task SendsNoGuildChatWithoutTheGuildChatFlag()
+        {
+            using var chat = GuildChatFolder();
+            StatusIs(() => FakePlayerDbServer.Status(true, "players"));
+            var engine = Engine();
+
+            var (_, firstRuns) = engine.Start(Input() with { ChatFolder = chat.Path }, false, false);
+            await firstRuns;
+
+            Assert.DoesNotContain(_server.Requests, r => r.Path == "/api/guildchat");
+            Assert.Contains(_log, line => line.StartsWith("GuildChat: off, your account doesn't have the GuildChat API flag"));
+        }
+
         [Fact]
         public async Task UploadsRaidsDbInstancesToTheirOwnEndpoint()
         {

@@ -19,6 +19,7 @@ namespace PlayerDBSync
         public const string Houses = "houses";
         public const string ForSale = "forsale";
         public const string Stats = "stats";
+        public const string GuildChat = "guildchat";
         public const string Rebuild = "rebuild";
 
         public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
@@ -32,6 +33,7 @@ namespace PlayerDBSync
             [Houses] = "Houses",
             [ForSale] = "For sale",
             [Stats] = "Stats",
+            [GuildChat] = "GuildChat",
             [Rebuild] = "Rebuild",
         };
 

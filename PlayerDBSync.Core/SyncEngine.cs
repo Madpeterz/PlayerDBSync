@@ -21,6 +21,9 @@ namespace PlayerDBSync
         // Debug logs PlayerDB before 3.3.0 kept in its ForSale folder: not boards, so the site would turn them away.
         private static readonly string[] ForSaleDebugFiles = ["events.dat", "landforsale_rawsample.dat"];
 
+        // The guild the GuildChat log is of, and the log itself: the site takes neither without the other.
+        private static readonly string[] ChatFiles = ["logguild.dat", "chatlog.dat"];
+
         private const string DemoOcrNeedsDemosFolder =
             "Demo OCR: needs the PlayerDB addon's Demos folder; update the addon, run the game with it enabled, then stop and start again";
 
@@ -38,6 +41,7 @@ namespace PlayerDBSync
         private readonly SyncJob _raids;
         private readonly SyncJob _instances;
         private readonly SyncJob _stats;
+        private readonly SyncJob _chat;
         private CancellationTokenSource? _cts;
 
         // While RaidsDB is synced: the raid item ignore list, downloaded every IgnoreListInterval, and the raid
@@ -109,6 +113,8 @@ namespace PlayerDBSync
             _raids = new SyncJob("Raids", AddonFolders.RaidsDb, AppSettings.RaidsFolder, "/api/raids", settings.RaidSyncedFiles, Log) { Scope = ApiScope.Raids };
             _instances = new SyncJob("Instances", AddonFolders.RaidsDb, AppSettings.InstancesFolder, "/api/instances", settings.InstanceSyncedFiles, Log) { Scope = ApiScope.Instances };
             _stats = new SyncJob("Stats", AddonFolders.RaidStats, AppSettings.PlayersFolder, "/api/stats", settings.StatsSyncedFiles, Log, Schedule.StatsSyncInterval) { Scope = ApiScope.Stats };
+            _chat = new SyncJob("GuildChat", AddonFolders.GuildChat, AppSettings.ChatDataFolder, "/api/guildchat", settings.ChatSyncedFiles, Log, Schedule.ChatSyncInterval,
+                together: ChatFiles) { Scope = ApiScope.GuildChat };
 
             _imageUploader = new RaidImageUploader(m => Log($"Screenshots: {m}"));
             _demoOcrUploader = new DemoOcrUploader(m => Log($"Demo OCR: {m}"));
@@ -129,7 +135,7 @@ namespace PlayerDBSync
         /// <summary>True from <see cref="Start"/> until <see cref="Stop"/>.</summary>
         public bool Syncing => _cts != null;
 
-        public IReadOnlyList<SyncJob> Jobs => [_players, _activity, _houses, _forSale, _regrades, _inventory, _raids, _instances, _stats];
+        public IReadOnlyList<SyncJob> Jobs => [_players, _activity, _houses, _forSale, _regrades, _inventory, _raids, _instances, _stats, _chat];
 
         public IReadOnlyList<PeriodicTask> Tasks => [_ignoreList, _imageUploads, _demoOcrUploads, _apiAccess];
 
@@ -181,6 +187,7 @@ namespace PlayerDBSync
             _settings.Folder = input.AddonFolder.Trim();
             _settings.RaidFolder = input.RaidFolder.Trim();
             _settings.StatsFolder = input.StatsFolder.Trim();
+            _settings.ChatFolder = input.ChatFolder.Trim();
             _settings.Url = input.Url.Trim();
             _settings.UserId = input.UserId.Trim();
             _settings.SetApiKey(input.ApiKey);
@@ -271,6 +278,7 @@ namespace PlayerDBSync
             _settings.RaidSyncTarget = Retarget(_raids, _settings.RaidSyncTarget);
             _settings.InstanceSyncTarget = Retarget(_instances, _settings.InstanceSyncTarget);
             _settings.StatsSyncTarget = Retarget(_stats, _settings.StatsSyncTarget);
+            _settings.ChatSyncTarget = Retarget(_chat, _settings.ChatSyncTarget);
 
             // Asked for again first thing (FirstRunsAsync): until then everything is allowed.
             _access = ApiAccess.Unknown;
@@ -619,7 +627,7 @@ namespace PlayerDBSync
         {
             job.Failed(error);
 
-            // A sync's wait (30–45 s, 8 s for houses, 3 min for houses for sale or 45 s for stats), doubled for each failure in a row, up to 30 min.
+            // A sync's wait (30–45 s, 8 s for houses, 3 min for houses for sale, 45 s for stats or 5 s for guild chat), doubled for each failure in a row, up to 30 min.
             var delay = job.NextWait() * Math.Pow(2, Math.Min(job.FailureCount - 1, 10));
             if (delay > Schedule.MaxBackoff)
             {
@@ -867,7 +875,7 @@ namespace PlayerDBSync
         // ---- clearing the addons' data ----
 
         /// <summary>
-        ///  The *.dat files in each addon data folder that exists (Players, Activity, Houses, ForSale, Regrades, Inventory, Raids, Instances, and raidstats' Players), for
+        ///  The *.dat files in each addon data folder that exists (Players, Activity, Houses, ForSale, Regrades, Inventory, Raids, Instances, raidstats' Players and GuildChat's .data), for
         ///  <see cref="Clear"/> to move to the Recycle Bin or Trash; not the addon's file index (<see cref="DatUploader.IndexFile"/>).
         /// </summary>
         public List<ClearFolder> PlanClear(SyncInput input) => Jobs

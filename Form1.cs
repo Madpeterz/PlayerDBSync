@@ -93,13 +93,19 @@ namespace PlayerDBSync
         }
 
         private SyncInput CurrentInput() =>
-            new(txtFolder.Text, txtRaidFolder.Text, txtUrl.Text, txtUserId.Text, txtApiKey.Text, txtStatsFolder.Text);
+            new(txtFolder.Text, txtRaidFolder.Text, txtUrl.Text, txtUserId.Text, txtApiKey.Text, txtStatsFolder.Text, txtChatFolder.Text);
 
         private void Form1_Load(object? sender, EventArgs e)
         {
+            // Kept on a small (or much scaled) screen; the Config page scrolls.
+            var screen = Screen.FromControl(this).WorkingArea;
+            Height = Math.Min(Height, screen.Height);
+            Top = Math.Max(screen.Top, Math.Min(Top, screen.Bottom - Height));
+
             txtFolder.Text = _settings.Folder;
             txtRaidFolder.Text = _settings.RaidFolder;
-            txtStatsFolder.Text = _settings.StatsFolder ?? AddonFolders.FindRaidStats(_settings.Folder, _settings.RaidFolder);
+            txtStatsFolder.Text = _settings.StatsFolder ?? AddonFolders.FindBeside(AddonFolders.RaidStats, _settings.Folder, _settings.RaidFolder);
+            txtChatFolder.Text = _settings.ChatFolder ?? AddonFolders.FindBeside(AddonFolders.GuildChat, _settings.Folder, _settings.RaidFolder, txtStatsFolder.Text);
             txtUrl.Text = _settings.Url;
             txtUserId.Text = _settings.UserId;
             txtApiKey.Text = _settings.GetApiKey();
@@ -125,22 +131,26 @@ namespace PlayerDBSync
             await RefreshVersionsAsync();
         }
 
-        /// <summary>Shows the addon_version from each addon's newest data file under its folder box.</summary>
+        /// <summary>Shows each addon's version under its folder box: the addon_version in its newest data file, or GuildChat's own.</summary>
         private async Task RefreshVersionsAsync()
         {
             int lookup = ++_versionLookup;
             var players = txtFolder.Text.Trim();
             var raid = txtRaidFolder.Text.Trim();
             var stats = txtStatsFolder.Text.Trim();
-            var (playersVersion, raidVersion, statsVersion) = await Task.Run(() => (
+            var chat = txtChatFolder.Text.Trim();
+            var (playersVersion, raidVersion, statsVersion, chatVersion) = await Task.Run(() => (
                 AddonVersion.Newest(players, AddonFolders.PlayerDb.DataFolders),
                 AddonVersion.Newest(raid, AddonFolders.RaidsDb.DataFolders),
-                AddonVersion.Newest(stats, AddonFolders.RaidStats.DataFolders)));
+                AddonVersion.Newest(stats, AddonFolders.RaidStats.DataFolders),
+                // Its data files have no version in them.
+                AddonFolders.IsAddonFolder(chat, AddonFolders.GuildChat) ? AddonVersion.Installed(chat) : null));
             if (lookup == _versionLookup)
             {
                 lblPlayerVersion.Text = playersVersion ?? "";
                 lblRaidVersion.Text = raidVersion ?? "";
                 lblStatsVersion.Text = statsVersion ?? "";
+                lblChatVersion.Text = chatVersion ?? "";
             }
         }
 
@@ -157,6 +167,11 @@ namespace PlayerDBSync
         private void btnBrowseStats_Click(object? sender, EventArgs e)
         {
             BrowseAddonFolder(txtStatsFolder, AddonFolders.RaidStats, "");
+        }
+
+        private void btnBrowseChat_Click(object? sender, EventArgs e)
+        {
+            BrowseAddonFolder(txtChatFolder, AddonFolders.GuildChat, "");
         }
 
         private void BrowseAddonFolder(TextBox box, Addon addon, string fallback)
@@ -224,6 +239,7 @@ namespace PlayerDBSync
             InputField.AddonFolder => txtFolder,
             InputField.RaidFolder => txtRaidFolder,
             InputField.StatsFolder => txtStatsFolder,
+            InputField.ChatFolder => txtChatFolder,
             InputField.Url => txtUrl,
             InputField.UserId => txtUserId,
             _ => txtApiKey,
@@ -575,7 +591,7 @@ namespace PlayerDBSync
         }
 
         /// <summary>
-        ///  Moves the addons' *.dat files (Players, Houses, ForSale, Regrades, Inventory, Raids, Instances, raidstats' Players) to the Recycle Bin, so files saved by an
+        ///  Moves the addons' *.dat files (Players, Houses, ForSale, Regrades, Inventory, Raids, Instances, raidstats' Players, GuildChat's .data) to the Recycle Bin, so files saved by an
         ///  addon version the server doesn't take stop failing every sync. Their sync records go too.
         /// </summary>
         private async void btnClearData_Click(object? sender, EventArgs e)
@@ -759,7 +775,7 @@ namespace PlayerDBSync
         private void SetInputsEnabled(bool enabled)
         {
             // Read-only rather than disabled, so the boxes keep the theme's colours (Windows greys out disabled ones).
-            foreach (var box in new[] { txtFolder, txtRaidFolder, txtStatsFolder, txtUrl, txtUserId, txtApiKey })
+            foreach (var box in new[] { txtFolder, txtRaidFolder, txtStatsFolder, txtChatFolder, txtUrl, txtUserId, txtApiKey })
             {
                 box.ReadOnly = !enabled;
                 box.ForeColor = enabled ? Theme.Text : Theme.Muted;
@@ -767,6 +783,7 @@ namespace PlayerDBSync
             btnBrowse.Enabled = enabled;
             btnBrowseRaid.Enabled = enabled;
             btnBrowseStats.Enabled = enabled;
+            btnBrowseChat.Enabled = enabled;
             btnClearData.Enabled = enabled;
             btnRebuild.Enabled = enabled;
         }

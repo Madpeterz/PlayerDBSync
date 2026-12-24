@@ -20,6 +20,7 @@ namespace PlayerDBSync
         public const string RaidsFolder = "Raids";
         public const string InstancesFolder = "Instances";
         public const string DemosFolder = "Demos";
+        public const string ChatDataFolder = ".data";
         public const string DefaultUrl = "https://playerdb.blackatom.win";
 
         // Earlier builds stored the full players endpoint (or a wrong "/api/player" default); trimmed back to the base URL.
@@ -43,9 +44,12 @@ namespace PlayerDBSync
 
         /// <summary>
         ///  The raidstats addon folder, with its Players; "" to skip it. Null until it's first saved: the one beside the
-        ///  other addons is offered then (<see cref="AddonFolders.FindRaidStats"/>).
+        ///  other addons is offered then (<see cref="AddonFolders.FindBeside"/>).
         /// </summary>
         public string? StatsFolder { get; set; }
+
+        /// <summary>The GuildChat addon folder, with its .data; "" and null as for <see cref="StatsFolder"/>.</summary>
+        public string? ChatFolder { get; set; }
         public string Url { get; set; } = DefaultUrl;
         public string UserId { get; set; } = "";
         public string ProtectedApiKey { get; set; } = "";
@@ -101,6 +105,10 @@ namespace PlayerDBSync
         public Dictionary<string, SyncRecord> StatsSyncedFiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public string StatsSyncTarget { get; set; } = "";
 
+        /// <summary>As <see cref="SyncedFiles"/>/<see cref="SyncTarget"/>, for the GuildChat .data folder.</summary>
+        public Dictionary<string, SyncRecord> ChatSyncedFiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public string ChatSyncTarget { get; set; } = "";
+
         /// <summary>Legacy (hash-only) form of <see cref="SyncedFiles"/>; read for migration, never written.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, string>? UploadedHashes { get; set; }
@@ -133,6 +141,7 @@ namespace PlayerDBSync
                         settings.RaidSyncedFiles = new(settings.RaidSyncedFiles, StringComparer.OrdinalIgnoreCase);
                         settings.InstanceSyncedFiles = new(settings.InstanceSyncedFiles, StringComparer.OrdinalIgnoreCase);
                         settings.StatsSyncedFiles = new(settings.StatsSyncedFiles, StringComparer.OrdinalIgnoreCase);
+                        settings.ChatSyncedFiles = new(settings.ChatSyncedFiles, StringComparer.OrdinalIgnoreCase);
                         if (settings.UploadedHashes != null)
                         {
                             // Size/time unknown, so the first scan re-hashes these once but won't re-upload them.

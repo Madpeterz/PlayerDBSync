@@ -73,6 +73,7 @@ namespace PlayerDBSync.Tests
             ["/api/activity"] = EndpointKind.Upload,
             ["/api/players/rebuild"] = EndpointKind.SendsBack,
             ["/api/stats"] = EndpointKind.Upload,
+            ["/api/guildchat"] = EndpointKind.Upload,
             ["/api/regrades"] = EndpointKind.Upload,
             ["/api/raids"] = EndpointKind.Upload,
             ["/api/raids/images"] = EndpointKind.RaidImages,
@@ -86,7 +87,7 @@ namespace PlayerDBSync.Tests
         };
 
         /// <summary>Member::API_SCOPES: the API flags /api/status answers with.</summary>
-        public static readonly IReadOnlyList<string> ApiScopes = ["players", "regrades", "raids", "inventory", "demoocr", "instances", "houses", "forsale", "stats", "rebuild"];
+        public static readonly IReadOnlyList<string> ApiScopes = ["players", "regrades", "raids", "inventory", "demoocr", "instances", "houses", "forsale", "stats", "guildchat", "rebuild"];
 
         /// <summary>StatusController's answer: API access, and the flags in <paramref name="on"/> on (all of them while it's off: off).</summary>
         public static Reply Status(bool enabled, params string[] on) =>

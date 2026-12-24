@@ -79,12 +79,14 @@ namespace PlayerDBSync
             btnBrowse.Click += async (_, _) => await BrowseAddonFolderAsync(txtFolder, AddonFolders.PlayerDb, Platform.FolderPickerStart());
             btnBrowseRaid.Click += async (_, _) => await BrowseAddonFolderAsync(txtRaidFolder, AddonFolders.RaidsDb, "");
             btnBrowseStats.Click += async (_, _) => await BrowseAddonFolderAsync(txtStatsFolder, AddonFolders.RaidStats, "");
+            btnBrowseChat.Click += async (_, _) => await BrowseAddonFolderAsync(txtChatFolder, AddonFolders.GuildChat, "");
             btnClear.Click += async (_, _) => await ClearDataAsync();
             btnRebuild.Click += async (_, _) => await RebuildPlayersAsync();
             btnOpenShots.Click += (_, _) => OpenFolder(RaidScreenshot.OutputFolder);
             txtFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
             txtRaidFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
             txtStatsFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
+            txtChatFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
             chkRaid.IsCheckedChanged += (_, _) => RaidScreenshotsChanged();
             chkDemo.IsCheckedChanged += (_, _) => DemoOcrChanged();
             cboDemoSize.ItemsSource = DemoOcr.Sizes;
@@ -119,7 +121,8 @@ namespace PlayerDBSync
         {
             txtFolder.Text = _settings.Folder;
             txtRaidFolder.Text = _settings.RaidFolder;
-            txtStatsFolder.Text = _settings.StatsFolder ?? AddonFolders.FindRaidStats(_settings.Folder, _settings.RaidFolder);
+            txtStatsFolder.Text = _settings.StatsFolder ?? AddonFolders.FindBeside(AddonFolders.RaidStats, _settings.Folder, _settings.RaidFolder);
+            txtChatFolder.Text = _settings.ChatFolder ?? AddonFolders.FindBeside(AddonFolders.GuildChat, _settings.Folder, _settings.RaidFolder, txtStatsFolder.Text);
             txtUrl.Text = _settings.Url;
             txtUserId.Text = _settings.UserId;
             txtApiKey.Text = _settings.GetApiKey();
@@ -220,10 +223,15 @@ namespace PlayerDBSync
         }
 
         private SyncInput CurrentInput() =>
-            new(txtFolder.Text ?? "", txtRaidFolder.Text ?? "", txtUrl.Text ?? "", txtUserId.Text ?? "", txtApiKey.Text ?? "", txtStatsFolder.Text ?? "");
+            new(txtFolder.Text ?? "", txtRaidFolder.Text ?? "", txtUrl.Text ?? "", txtUserId.Text ?? "", txtApiKey.Text ?? "", txtStatsFolder.Text ?? "", txtChatFolder.Text ?? "");
 
         private async Task OnOpenedAsync()
         {
+            // No taller than a small (or much scaled) screen; the Config page scrolls.
+            if (Screens.ScreenFromWindow(this) is { } shownOn)
+            {
+                Height = Math.Min(Height, shownOn.WorkingArea.Height / shownOn.Scaling);
+            }
             // Resume syncing automatically when a previous run left complete settings;
             // otherwise wait for the user to fill them in and press Start.
             if (AddonFolders.Check(CurrentInput()) == null)
@@ -325,6 +333,7 @@ namespace PlayerDBSync
             InputField.AddonFolder => txtFolder,
             InputField.RaidFolder => txtRaidFolder,
             InputField.StatsFolder => txtStatsFolder,
+            InputField.ChatFolder => txtChatFolder,
             InputField.Url => txtUrl,
             InputField.UserId => txtUserId,
             _ => txtApiKey,
@@ -332,13 +341,14 @@ namespace PlayerDBSync
 
         private void SetInputsEnabled(bool enabled)
         {
-            foreach (var box in new[] { txtFolder, txtRaidFolder, txtStatsFolder, txtUrl, txtUserId, txtApiKey })
+            foreach (var box in new[] { txtFolder, txtRaidFolder, txtStatsFolder, txtChatFolder, txtUrl, txtUserId, txtApiKey })
             {
                 box.IsReadOnly = !enabled;
             }
             btnBrowse.IsEnabled = enabled;
             btnBrowseRaid.IsEnabled = enabled;
             btnBrowseStats.IsEnabled = enabled;
+            btnBrowseChat.IsEnabled = enabled;
             btnClear.IsEnabled = enabled;
             btnRebuild.IsEnabled = enabled;
         }
@@ -494,22 +504,26 @@ namespace PlayerDBSync
             }
         }
 
-        /// <summary>Shows the addon_version from each addon's newest data file under its folder box.</summary>
+        /// <summary>Shows each addon's version under its folder box: the addon_version in its newest data file, or GuildChat's own.</summary>
         private async Task RefreshVersionsAsync()
         {
             int lookup = ++_versionLookup;
             var players = (txtFolder.Text ?? "").Trim();
             var raid = (txtRaidFolder.Text ?? "").Trim();
             var stats = (txtStatsFolder.Text ?? "").Trim();
-            var (playersVersion, raidVersion, statsVersion) = await Task.Run(() => (
+            var chat = (txtChatFolder.Text ?? "").Trim();
+            var (playersVersion, raidVersion, statsVersion, chatVersion) = await Task.Run(() => (
                 AddonVersion.Newest(players, AddonFolders.PlayerDb.DataFolders),
                 AddonVersion.Newest(raid, AddonFolders.RaidsDb.DataFolders),
-                AddonVersion.Newest(stats, AddonFolders.RaidStats.DataFolders)));
+                AddonVersion.Newest(stats, AddonFolders.RaidStats.DataFolders),
+                // Its data files have no version in them.
+                AddonFolders.IsAddonFolder(chat, AddonFolders.GuildChat) ? AddonVersion.Installed(chat) : null));
             if (lookup == _versionLookup)
             {
                 lblPlayerVersion.Text = playersVersion ?? "";
                 lblRaidVersion.Text = raidVersion ?? "";
                 lblStatsVersion.Text = statsVersion ?? "";
+                lblChatVersion.Text = chatVersion ?? "";
             }
         }
 

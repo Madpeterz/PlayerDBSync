@@ -24,6 +24,9 @@ namespace PlayerDBSync
 
         // The raidstats Players folder (raid members' stats) every 45 s.
         public static readonly TimeSpan StatsSyncInterval = TimeSpan.FromSeconds(45);
+
+        // The GuildChat log every 5 s, so chat reaches the site (and its Discord channel) soon after it's said.
+        public static readonly TimeSpan ChatSyncInterval = TimeSpan.FromSeconds(5);
         public static readonly TimeSpan IgnoreListInterval = TimeSpan.FromMinutes(15);
         public static readonly TimeSpan UploadInterval = TimeSpan.FromSeconds(30);
 
@@ -190,9 +193,11 @@ namespace PlayerDBSync
     ///  One addon data folder pushed to one API endpoint on its own schedule, with its own backoff,
     ///  so a failing endpoint doesn't hold up the others. It's checked every <see cref="Schedule.SyncIntervalMin"/> to
     ///  <see cref="Schedule.SyncIntervalMax"/>, unless given an <paramref name="interval"/> of its own.
+    ///  Given <paramref name="together"/>, only those files are synced, always as one upload.
     /// </summary>
     internal sealed class SyncJob(string name, Addon addon, string dataFolderName, string endpointPath,
-        Dictionary<string, SyncRecord> syncedFiles, Action<string> log, TimeSpan? interval = null, IEnumerable<string>? ignoredFiles = null)
+        Dictionary<string, SyncRecord> syncedFiles, Action<string> log, TimeSpan? interval = null, IEnumerable<string>? ignoredFiles = null,
+        IReadOnlyList<string>? together = null)
         : TimedEvent(name, interval ?? Schedule.SyncIntervalMin, interval ?? Schedule.SyncIntervalMax)
     {
         public string Name { get; } = name;
@@ -201,7 +206,7 @@ namespace PlayerDBSync
         public Addon Addon { get; } = addon;
         public string DataFolderName { get; } = dataFolderName;
         public string EndpointPath { get; } = endpointPath;
-        public DatUploader Uploader { get; } = new(m => log($"{name}: {m}"), ignoredFiles);
+        public DatUploader Uploader { get; } = new(m => log($"{name}: {m}"), ignoredFiles, together);
         public Dictionary<string, SyncRecord> SyncedFiles { get; } = syncedFiles;
 
         // Taken when sync starts. An empty Folder means this job is skipped.

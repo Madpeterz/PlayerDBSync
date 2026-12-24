@@ -11,7 +11,7 @@ namespace PlayerDBSync
     internal readonly record struct SyncResult(int Uploaded, bool StateChanged, string? Error);
 
     /// <summary>
-    ///  Scans a folder (PlayerDB Players, Houses, ForSale, Regrades or Inventory, RaidsDB Raids or Instances, or raidstats Players) for changed *.dat files and pushes them to an API endpoint in batches.
+    ///  Scans a folder (PlayerDB Players, Houses, ForSale, Regrades or Inventory, RaidsDB Raids or Instances, raidstats Players or GuildChat .data) for changed *.dat files and pushes them to an API endpoint in batches.
     /// </summary>
     internal sealed class DatUploader
     {
@@ -35,6 +35,9 @@ namespace PlayerDBSync
         // Files in this folder that aren't records, besides the bookkeeping ones: never uploaded.
         private readonly HashSet<string> _ignored;
 
+        // If set, the only files synced, and always all of them in one upload: the server takes none without the others.
+        private readonly IReadOnlyList<string>? _together;
+
         // Contents the server rejected as invalid.
         private readonly RejectedFiles _rejected = new();
 
@@ -50,9 +53,10 @@ namespace PlayerDBSync
         // Refused is a 418, which may be the file or the credentials; Rejected is the file for certain.
         private enum PushOutcome { Success, Rejected, Refused, ServerError }
 
-        public DatUploader(Action<string> log, IEnumerable<string>? ignoredFiles = null)
+        public DatUploader(Action<string> log, IEnumerable<string>? ignoredFiles = null, IReadOnlyList<string>? together = null)
         {
             _log = log;
+            _together = together;
             _ignored = new HashSet<string>(ignoredFiles ?? [], StringComparer.OrdinalIgnoreCase);
         }
 
@@ -70,6 +74,10 @@ namespace PlayerDBSync
             if (!Directory.Exists(folder))
             {
                 return new SyncResult(0, false, $"Folder not found: {folder}");
+            }
+            if (_together != null)
+            {
+                return await SyncTogetherAsync(_together, folder, url, credentials, syncedFiles, ct);
             }
 
             int uploaded = 0;
@@ -155,6 +163,90 @@ namespace PlayerDBSync
             }
             return new SyncResult(uploaded, changed, null);
         }
+
+        /// <summary>
+        ///  Uploads the files <paramref name="names"/> as one request, in that order, when any of them has changed. Does
+        ///  nothing until all of them are there and whole. A set the server rejects is skipped until one of its files changes.
+        /// </summary>
+        private async Task<SyncResult> SyncTogetherAsync(IReadOnlyList<string> names, string folder, string url, ApiCredentials credentials,
+            Dictionary<string, SyncRecord> syncedFiles, CancellationToken ct)
+        {
+            var files = new List<PendingFile>();
+            try
+            {
+                var infos = names.Select(name => new FileInfo(Path.Combine(folder, name))).ToList();
+                if (infos.Any(info => !info.Exists)
+                    || infos.All(info => syncedFiles.TryGetValue(info.Name, out var rec) && rec.Size == info.Length && rec.LastWriteUtc == info.LastWriteTimeUtc)
+                    || infos.All(_rejected.Contains))
+                {
+                    return new SyncResult(0, false, null);
+                }
+                foreach (var info in infos)
+                {
+                    using var fs = FileHelper.OpenShared(info.FullName);
+                    var bytes = new byte[fs.Length];
+                    await fs.ReadExactlyAsync(bytes, ct);
+                    if (!IsWholeTable(bytes))
+                    {
+                        return new SyncResult(0, false, null);
+                    }
+                    files.Add(new PendingFile(info.Name, bytes, Convert.ToHexStringLower(SHA256.HashData(bytes)), info.Length, info.LastWriteTimeUtc));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Usually the game mid-write; silently retry next scan.
+                return new SyncResult(0, false, null);
+            }
+
+            // Touched but not actually changed: remember the new stamps so they're skipped cheaply next time.
+            if (files.All(f => syncedFiles.TryGetValue(f.Name, out var rec) && rec.Hash == f.Hash))
+            {
+                foreach (var f in files)
+                {
+                    syncedFiles[f.Name].Size = f.Size;
+                    syncedFiles[f.Name].LastWriteUtc = f.LastWriteUtc;
+                }
+                return new SyncResult(0, true, null);
+            }
+
+            var known = files.All(f => _rejected.HasContents(f.Name, f.Hash));
+            var (outcome, detail) = known ? (PushOutcome.Rejected, "") : await PushAsync(url, credentials, files, ct);
+            var all = string.Join(" and ", names);
+            switch (outcome)
+            {
+                case PushOutcome.Success:
+                    var now = DateTime.UtcNow;
+                    foreach (var f in files)
+                    {
+                        syncedFiles[f.Name] = new SyncRecord { Hash = f.Hash, Size = f.Size, LastWriteUtc = f.LastWriteUtc, SyncedAtUtc = now };
+                        _rejected.Remove(f.Name);
+                    }
+                    _log($"Uploaded {all} ({files.Sum(f => (long)f.Bytes.Length):N0} bytes)");
+                    return new SyncResult(files.Count, true, null);
+
+                case PushOutcome.Rejected:
+                    foreach (var f in files)
+                    {
+                        _rejected.Add(f.Name, f.Size, f.LastWriteUtc, f.Hash);
+                    }
+                    if (!known)
+                    {
+                        _log($"Server rejected {all}: {detail} (will retry when either changes)");
+                    }
+                    return new SyncResult(0, false, null);
+
+                case PushOutcome.Refused:
+                    // With nothing else to compare with, a 418 is taken as the credentials': bad files get a 422.
+                    return new SyncResult(0, false, $"Server refused the upload ({detail}); check the user ID, API key and PC clock");
+
+                default:
+                    return new SyncResult(0, false, detail);
+            }
+        }
+
+        /// <summary>Whether a file holds a whole Lua table, up to its closing brace: the game may be halfway through writing it.</summary>
+        private static bool IsWholeTable(byte[] bytes) => bytes.AsSpan().TrimEnd(" \t\r\n"u8) is [.., (byte)'}'];
 
         /// <summary>
         ///  Uploads <paramref name="files"/> as one request. If the server rejects the batch's data, it is split

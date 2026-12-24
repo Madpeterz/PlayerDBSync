@@ -278,7 +278,7 @@ namespace PlayerDBSync.Tests
             var playerDb = Path.Combine(addons.Path, "PlayerDB");
             Directory.CreateDirectory(Path.Combine(playerDb, "Players"));
             File.WriteAllText(Path.Combine(playerDb, "main.lua"), "");
-            Assert.Equal("", AddonFolders.FindRaidStats(playerDb, ""));
+            Assert.Equal("", AddonFolders.FindBeside(AddonFolders.RaidStats, playerDb, ""));
 
             var stats = Path.Combine(addons.Path, "raidstats");
             Directory.CreateDirectory(Path.Combine(stats, "Players"));
@@ -293,12 +293,32 @@ namespace PlayerDBSync.Tests
             Assert.Equal(stats, AddonFolders.FromPicked(Path.Combine(stats, "Players"), AddonFolders.RaidStats));
 
             // The one beside the other addons is found, from either's folder.
-            Assert.Equal(stats, AddonFolders.FindRaidStats(playerDb, ""));
-            Assert.Equal(stats, AddonFolders.FindRaidStats("", playerDb + Path.DirectorySeparatorChar));
-            Assert.Equal("", AddonFolders.FindRaidStats("", ""));
+            Assert.Equal(stats, AddonFolders.FindBeside(AddonFolders.RaidStats, playerDb, ""));
+            Assert.Equal(stats, AddonFolders.FindBeside(AddonFolders.RaidStats, "", playerDb + Path.DirectorySeparatorChar));
+            Assert.Equal("", AddonFolders.FindBeside(AddonFolders.RaidStats, "", ""));
 
             // It can be synced on its own.
             Assert.Null(AddonFolders.Check(new SyncInput("", "", "https://example.test", "12", "key", stats)));
+        }
+
+        [Fact]
+        public void RecognisesTheGuildChatFolder()
+        {
+            using var addons = new TempFolder();
+            var playerDb = Path.Combine(addons.Path, "PlayerDB");
+            var chat = Path.Combine(addons.Path, "GuildChat");
+            Directory.CreateDirectory(playerDb);
+            Directory.CreateDirectory(Path.Combine(chat, ".data"));
+            File.WriteAllText(Path.Combine(chat, "main.lua"), "");
+            Assert.False(AddonFolders.IsAddonFolder(chat, AddonFolders.GuildChat));
+
+            File.WriteAllText(Path.Combine(chat, "guild.txt"), "{ guild = \"Tell No Tales\", }");
+
+            Assert.True(AddonFolders.IsAddonFolder(chat, AddonFolders.GuildChat));
+            Assert.Equal(chat, AddonFolders.FromPicked(Path.Combine(chat, ".data"), AddonFolders.GuildChat));
+            Assert.Equal(chat, AddonFolders.FindBeside(AddonFolders.GuildChat, playerDb));
+            // It can be synced on its own.
+            Assert.Null(AddonFolders.Check(new SyncInput("", "", "https://example.test", "12", "key", ChatFolder: chat)));
         }
 
         [Fact]
@@ -313,6 +333,7 @@ namespace PlayerDBSync.Tests
             Assert.Equal(InputField.AddonFolder, AddonFolders.Check(ok with { AddonFolder = "" })!.Field);
             Assert.Equal(InputField.RaidFolder, AddonFolders.Check(ok with { RaidFolder = folder.Path })!.Field);
             Assert.Equal(InputField.StatsFolder, AddonFolders.Check(ok with { StatsFolder = folder.Path })!.Field);
+            Assert.Equal(InputField.ChatFolder, AddonFolders.Check(ok with { ChatFolder = folder.Path })!.Field);
             Assert.Equal(InputField.Url, AddonFolders.Check(ok with { Url = "ftp://x" })!.Field);
             Assert.Equal(InputField.UserId, AddonFolders.Check(ok with { UserId = "0" })!.Field);
             Assert.Equal(InputField.ApiKey, AddonFolders.Check(ok with { ApiKey = "" })!.Field);

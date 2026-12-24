@@ -45,6 +45,68 @@ namespace PlayerDBSync.Tests
             Assert.Equal(["{ a = 1, }", "{ a = 2, }"], request.Blobs.Select(Encoding.UTF8.GetString).Order());
         }
 
+        private Task<SyncResult> SyncChatAsync(DatUploader uploader) =>
+            uploader.SyncAsync(_folder.Path, _server.Url("/api/guildchat"), FakePlayerDbServer.Credentials, _synced, TestContext.Current.CancellationToken);
+
+        private DatUploader ChatUploader() => new(_log.Add, together: ["logguild.dat", "chatlog.dat"]);
+
+        [Fact]
+        public async Task SendsFilesThatGoTogetherWheneverOneChanges()
+        {
+            var uploader = ChatUploader();
+            _folder.Write("logguild.dat", "{ guild = \"G\", }");
+            _folder.Write("other.dat", "{ }");
+            Assert.Equal(new SyncResult(0, false, null), await SyncChatAsync(uploader));
+
+            // Not while the game is halfway through writing one.
+            _folder.Write("chatlog.dat", "{ { message = \"a\", },");
+            Assert.Equal(new SyncResult(0, false, null), await SyncChatAsync(uploader));
+            Assert.Empty(_server.Requests);
+
+            _folder.Write("chatlog.dat", "{ { message = \"a\", }, }\r\n");
+            Assert.Equal(new SyncResult(2, true, null), await SyncChatAsync(uploader));
+            Assert.Equal(new SyncResult(0, false, null), await SyncChatAsync(uploader));
+            Assert.Single(_server.Requests);
+
+            _folder.Write("chatlog.dat", "{ { message = \"a\", }, { message = \"b\", }, }");
+            Assert.Equal(new SyncResult(2, true, null), await SyncChatAsync(uploader));
+
+            Assert.Equal(2, _server.Requests.Count);
+            Assert.Equal(["{ guild = \"G\", }", "{ { message = \"a\", }, { message = \"b\", }, }"], _server.Requests[1].Blobs.Select(Encoding.UTF8.GetString));
+        }
+
+        [Fact]
+        public async Task ARejectedSetIsNeitherSplitNorSentAgainUntilOneChanges()
+        {
+            var uploader = ChatUploader();
+            _folder.Write("logguild.dat", "{ guild = \"G\", }");
+            _folder.Write("chatlog.dat", "{ { message = \"a\", }, }");
+            _server.Respond = _ => Reply.Text("logguild.dat is not of the site's host guild", 422);
+
+            Assert.Equal(new SyncResult(0, false, null), await SyncChatAsync(uploader));
+            Assert.Equal(new SyncResult(0, false, null), await SyncChatAsync(uploader));
+            Assert.Equal(2, Assert.Single(_server.Requests).Blobs.Count);
+            Assert.Contains("host guild", Assert.Single(_log));
+            Assert.Empty(_synced);
+
+            _server.Respond = null;
+            _folder.Write("logguild.dat", "{ guild = \"Host\", }");
+            Assert.Equal(new SyncResult(2, true, null), await SyncChatAsync(uploader));
+        }
+
+        [Fact]
+        public async Task ARefusedSetIsAnErrorAndIsTriedAgain()
+        {
+            var uploader = ChatUploader();
+            _folder.Write("logguild.dat", "{ guild = \"G\", }");
+            _folder.Write("chatlog.dat", "{ }");
+            _server.ExpectedApiKey = "another";
+
+            Assert.Contains("check the user ID, API key", (await SyncChatAsync(uploader)).Error);
+            _server.ExpectedApiKey = FakePlayerDbServer.ApiKey;
+            Assert.Equal(new SyncResult(2, true, null), await SyncChatAsync(uploader));
+        }
+
         [Fact]
         public async Task SendsOneFileAsAString()
         {
