@@ -76,13 +76,15 @@ namespace PlayerDBSync
             }
 
             btnStart.Click += (_, _) => _ = ToggleSyncAsync();
-            btnBrowse.Click += async (_, _) => await BrowseAddonFolderAsync(txtFolder, "PlayerDB", AddonFolders.PlayerDbDataFolders, Platform.FolderPickerStart());
-            btnBrowseRaid.Click += async (_, _) => await BrowseAddonFolderAsync(txtRaidFolder, "RaidsDB", AddonFolders.RaidsDbDataFolders, "");
+            btnBrowse.Click += async (_, _) => await BrowseAddonFolderAsync(txtFolder, AddonFolders.PlayerDb, Platform.FolderPickerStart());
+            btnBrowseRaid.Click += async (_, _) => await BrowseAddonFolderAsync(txtRaidFolder, AddonFolders.RaidsDb, "");
+            btnBrowseStats.Click += async (_, _) => await BrowseAddonFolderAsync(txtStatsFolder, AddonFolders.RaidStats, "");
             btnClear.Click += async (_, _) => await ClearDataAsync();
             btnRebuild.Click += async (_, _) => await RebuildPlayersAsync();
             btnOpenShots.Click += (_, _) => OpenFolder(RaidScreenshot.OutputFolder);
             txtFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
             txtRaidFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
+            txtStatsFolder.TextChanged += async (_, _) => await RefreshVersionsAsync();
             chkRaid.IsCheckedChanged += (_, _) => RaidScreenshotsChanged();
             chkDemo.IsCheckedChanged += (_, _) => DemoOcrChanged();
             cboDemoSize.ItemsSource = DemoOcr.Sizes;
@@ -117,6 +119,7 @@ namespace PlayerDBSync
         {
             txtFolder.Text = _settings.Folder;
             txtRaidFolder.Text = _settings.RaidFolder;
+            txtStatsFolder.Text = _settings.StatsFolder ?? AddonFolders.FindRaidStats(_settings.Folder, _settings.RaidFolder);
             txtUrl.Text = _settings.Url;
             txtUserId.Text = _settings.UserId;
             txtApiKey.Text = _settings.GetApiKey();
@@ -217,7 +220,7 @@ namespace PlayerDBSync
         }
 
         private SyncInput CurrentInput() =>
-            new(txtFolder.Text ?? "", txtRaidFolder.Text ?? "", txtUrl.Text ?? "", txtUserId.Text ?? "", txtApiKey.Text ?? "");
+            new(txtFolder.Text ?? "", txtRaidFolder.Text ?? "", txtUrl.Text ?? "", txtUserId.Text ?? "", txtApiKey.Text ?? "", txtStatsFolder.Text ?? "");
 
         private async Task OnOpenedAsync()
         {
@@ -321,6 +324,7 @@ namespace PlayerDBSync
         {
             InputField.AddonFolder => txtFolder,
             InputField.RaidFolder => txtRaidFolder,
+            InputField.StatsFolder => txtStatsFolder,
             InputField.Url => txtUrl,
             InputField.UserId => txtUserId,
             _ => txtApiKey,
@@ -328,12 +332,13 @@ namespace PlayerDBSync
 
         private void SetInputsEnabled(bool enabled)
         {
-            foreach (var box in new[] { txtFolder, txtRaidFolder, txtUrl, txtUserId, txtApiKey })
+            foreach (var box in new[] { txtFolder, txtRaidFolder, txtStatsFolder, txtUrl, txtUserId, txtApiKey })
             {
                 box.IsReadOnly = !enabled;
             }
             btnBrowse.IsEnabled = enabled;
             btnBrowseRaid.IsEnabled = enabled;
+            btnBrowseStats.IsEnabled = enabled;
             btnClear.IsEnabled = enabled;
             btnRebuild.IsEnabled = enabled;
         }
@@ -466,13 +471,13 @@ namespace PlayerDBSync
 
         // ---- folders and versions ----
 
-        private async Task BrowseAddonFolderAsync(TextBox box, string addonName, string[] dataFolders, string fallback)
+        private async Task BrowseAddonFolderAsync(TextBox box, Addon addon, string fallback)
         {
             var current = box.Text ?? "";
             var start = await StorageProvider.TryGetFolderFromPathAsync(Directory.Exists(current) ? current : fallback);
             var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = $"Select the {addonName} addon folder (the one containing {AppSettings.AddonMarkerFile})",
+                Title = $"Select the {addon.Name} addon folder (the one containing {AppSettings.AddonMarkerFile})",
                 AllowMultiple = false,
                 SuggestedStartLocation = start,
             });
@@ -481,11 +486,11 @@ namespace PlayerDBSync
                 return;
             }
 
-            var path = AddonFolders.FromPicked(selected, dataFolders);
+            var path = AddonFolders.FromPicked(selected, addon);
             box.Text = path;
-            if (!AddonFolders.IsAddonFolder(path, dataFolders))
+            if (!AddonFolders.IsAddonFolder(path, addon))
             {
-                await ShowErrorAsync(AddonFolders.NotAddonMessage(path, addonName, dataFolders), box);
+                await ShowErrorAsync(AddonFolders.NotAddonMessage(path, addon), box);
             }
         }
 
@@ -495,13 +500,16 @@ namespace PlayerDBSync
             int lookup = ++_versionLookup;
             var players = (txtFolder.Text ?? "").Trim();
             var raid = (txtRaidFolder.Text ?? "").Trim();
-            var (playersVersion, raidVersion) = await Task.Run(() => (
-                AddonVersion.Newest(players, AddonFolders.PlayerDbDataFolders),
-                AddonVersion.Newest(raid, AddonFolders.RaidsDbDataFolders)));
+            var stats = (txtStatsFolder.Text ?? "").Trim();
+            var (playersVersion, raidVersion, statsVersion) = await Task.Run(() => (
+                AddonVersion.Newest(players, AddonFolders.PlayerDb.DataFolders),
+                AddonVersion.Newest(raid, AddonFolders.RaidsDb.DataFolders),
+                AddonVersion.Newest(stats, AddonFolders.RaidStats.DataFolders)));
             if (lookup == _versionLookup)
             {
                 lblPlayerVersion.Text = playersVersion ?? "";
                 lblRaidVersion.Text = raidVersion ?? "";
+                lblStatsVersion.Text = statsVersion ?? "";
             }
         }
 
@@ -647,7 +655,7 @@ namespace PlayerDBSync
             AddInfoRow(gridUploads, InfoCell("From", muted: true, bold: true), InfoCell("Sent to", muted: true, bold: true), InfoCell("Every", muted: true, bold: true));
             foreach (var job in _engine.Jobs)
             {
-                AddInfoRow(gridUploads, InfoCell($"{job.AddonName} {job.DataFolderName} folder"), InfoCell(job.EndpointPath, mono: true), InfoCell(job.Every));
+                AddInfoRow(gridUploads, InfoCell($"{job.Addon.Name} {job.DataFolderName} folder"), InfoCell(job.EndpointPath, mono: true), InfoCell(job.Every));
             }
             AddInfoRow(gridUploads, InfoCell("Raid screenshots"), InfoCell(RaidImageUploader.EndpointPath, mono: true), InfoCell(Schedule.Every(Schedule.UploadInterval)));
             AddInfoRow(gridUploads, InfoCell("Demo OCR screenshots"), InfoCell(DemoOcrUploader.EndpointPath, mono: true), InfoCell(Schedule.Every(Schedule.UploadInterval)));

@@ -52,6 +52,11 @@
             txtRaidFolder = new TextBox();
             btnBrowseRaid = new ThemedButton();
             lblRaidVersion = new Label();
+            lblStatsFolder = new Label();
+            frmStatsFolder = new InputFrame();
+            txtStatsFolder = new TextBox();
+            btnBrowseStats = new ThemedButton();
+            lblStatsVersion = new Label();
             cardServer = new CardPanel();
             lblServerTitle = new Label();
             lblUrl = new Label();
@@ -109,6 +114,7 @@
             cardAddons.SuspendLayout();
             frmFolder.SuspendLayout();
             frmRaidFolder.SuspendLayout();
+            frmStatsFolder.SuspendLayout();
             cardServer.SuspendLayout();
             frmUrl.SuspendLayout();
             frmUserId.SuspendLayout();
@@ -250,7 +256,7 @@
             pnlConfig.Dock = DockStyle.Fill;
             pnlConfig.Location = new Point(0, 56);
             pnlConfig.Name = "pnlConfig";
-            pnlConfig.Size = new Size(680, 544);
+            pnlConfig.Size = new Size(680, 604);
             pnlConfig.TabIndex = 1;
             //
             // cardAddons
@@ -265,9 +271,13 @@
             cardAddons.Controls.Add(frmRaidFolder);
             cardAddons.Controls.Add(btnBrowseRaid);
             cardAddons.Controls.Add(lblRaidVersion);
+            cardAddons.Controls.Add(lblStatsFolder);
+            cardAddons.Controls.Add(frmStatsFolder);
+            cardAddons.Controls.Add(btnBrowseStats);
+            cardAddons.Controls.Add(lblStatsVersion);
             cardAddons.Location = new Point(16, 16);
             cardAddons.Name = "cardAddons";
-            cardAddons.Size = new Size(648, 166);
+            cardAddons.Size = new Size(648, 226);
             cardAddons.TabIndex = 0;
             //
             // lblAddonsTitle
@@ -370,6 +380,51 @@
             lblRaidVersion.Size = new Size(0, 15);
             lblRaidVersion.TabIndex = 8;
             //
+            // lblStatsFolder
+            //
+            lblStatsFolder.AutoSize = true;
+            lblStatsFolder.ForeColor = Color.FromArgb(154, 161, 173);
+            lblStatsFolder.Location = new Point(16, 171);
+            lblStatsFolder.Name = "lblStatsFolder";
+            lblStatsFolder.Size = new Size(87, 15);
+            lblStatsFolder.TabIndex = 9;
+            lblStatsFolder.Text = "raidstats addon";
+            //
+            // frmStatsFolder
+            //
+            frmStatsFolder.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            frmStatsFolder.Controls.Add(txtStatsFolder);
+            frmStatsFolder.Location = new Point(140, 164);
+            frmStatsFolder.Name = "frmStatsFolder";
+            frmStatsFolder.Size = new Size(394, 30);
+            frmStatsFolder.TabIndex = 10;
+            //
+            // txtStatsFolder
+            //
+            txtStatsFolder.Name = "txtStatsFolder";
+            txtStatsFolder.Size = new Size(378, 16);
+            txtStatsFolder.TabIndex = 0;
+            txtStatsFolder.TextChanged += txtAddonFolder_TextChanged;
+            //
+            // btnBrowseStats
+            //
+            btnBrowseStats.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnBrowseStats.Location = new Point(542, 164);
+            btnBrowseStats.Name = "btnBrowseStats";
+            btnBrowseStats.Size = new Size(90, 30);
+            btnBrowseStats.TabIndex = 11;
+            btnBrowseStats.Text = "Browse…";
+            btnBrowseStats.Click += btnBrowseStats_Click;
+            //
+            // lblStatsVersion
+            //
+            lblStatsVersion.AutoSize = true;
+            lblStatsVersion.ForeColor = Color.FromArgb(92, 201, 138);
+            lblStatsVersion.Location = new Point(140, 198);
+            lblStatsVersion.Name = "lblStatsVersion";
+            lblStatsVersion.Size = new Size(0, 15);
+            lblStatsVersion.TabIndex = 12;
+            //
             // cardServer
             //
             cardServer.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
@@ -380,7 +435,7 @@
             cardServer.Controls.Add(frmUserId);
             cardServer.Controls.Add(lblApiKey);
             cardServer.Controls.Add(frmApiKey);
-            cardServer.Location = new Point(16, 194);
+            cardServer.Location = new Point(16, 254);
             cardServer.Name = "cardServer";
             cardServer.Size = new Size(648, 162);
             cardServer.TabIndex = 1;
@@ -479,7 +534,7 @@
             cardScreenshots.Controls.Add(chkDemoOcr);
             cardScreenshots.Controls.Add(lblDemoOcrSize);
             cardScreenshots.Controls.Add(cboDemoOcrSize);
-            cardScreenshots.Location = new Point(16, 368);
+            cardScreenshots.Location = new Point(16, 428);
             cardScreenshots.Name = "cardScreenshots";
             cardScreenshots.Size = new Size(648, 108);
             cardScreenshots.TabIndex = 2;
@@ -547,7 +602,7 @@
             // btnClearData
             //
             btnClearData.Kind = ButtonKind.Danger;
-            btnClearData.Location = new Point(16, 490);
+            btnClearData.Location = new Point(16, 550);
             btnClearData.Name = "btnClearData";
             btnClearData.Size = new Size(150, 30);
             btnClearData.TabIndex = 3;
@@ -556,7 +611,7 @@
             //
             // btnRebuild
             //
-            btnRebuild.Location = new Point(176, 490);
+            btnRebuild.Location = new Point(176, 550);
             btnRebuild.Name = "btnRebuild";
             btnRebuild.Size = new Size(150, 30);
             btnRebuild.TabIndex = 4;
@@ -570,7 +625,7 @@
             pnlRunning.Dock = DockStyle.Fill;
             pnlRunning.Location = new Point(0, 56);
             pnlRunning.Name = "pnlRunning";
-            pnlRunning.Size = new Size(680, 544);
+            pnlRunning.Size = new Size(680, 604);
             pnlRunning.TabIndex = 2;
             pnlRunning.Visible = false;
             //
@@ -626,7 +681,7 @@
             cardLog.Controls.Add(txtLog);
             cardLog.Location = new Point(16, 103);
             cardLog.Name = "cardLog";
-            cardLog.Size = new Size(648, 425);
+            cardLog.Size = new Size(648, 485);
             cardLog.TabIndex = 1;
             //
             // lblLogTitle
@@ -651,7 +706,7 @@
             txtLog.Name = "txtLog";
             txtLog.ReadOnly = true;
             txtLog.ScrollBars = ScrollBars.Vertical;
-            txtLog.Size = new Size(620, 369);
+            txtLog.Size = new Size(620, 429);
             txtLog.TabIndex = 1;
             //
             // pnlInfo
@@ -663,7 +718,7 @@
             pnlInfo.Dock = DockStyle.Fill;
             pnlInfo.Location = new Point(0, 56);
             pnlInfo.Name = "pnlInfo";
-            pnlInfo.Size = new Size(680, 544);
+            pnlInfo.Size = new Size(680, 604);
             pnlInfo.TabIndex = 3;
             pnlInfo.Visible = false;
             //
@@ -709,7 +764,7 @@
             lblAbout.Name = "lblAbout";
             lblAbout.Size = new Size(440, 15);
             lblAbout.TabIndex = 2;
-            lblAbout.Text = "Uploads what the PlayerDB and RaidsDB addons collect to the PlayerDB site.";
+            lblAbout.Text = "Uploads what the PlayerDB, RaidsDB and raidstats addons collect to the PlayerDB site.";
             //
             // lnkSite
             //
@@ -873,7 +928,7 @@
             AutoScaleMode = AutoScaleMode.Font;
             FormBorderStyle = FormBorderStyle.None;
             BackColor = Color.FromArgb(20, 23, 28);
-            ClientSize = new Size(680, 600);
+            ClientSize = new Size(680, 660);
             Controls.Add(pnlConfig);
             Controls.Add(pnlRunning);
             Controls.Add(pnlInfo);
@@ -892,6 +947,8 @@
             frmFolder.PerformLayout();
             frmRaidFolder.ResumeLayout(false);
             frmRaidFolder.PerformLayout();
+            frmStatsFolder.ResumeLayout(false);
+            frmStatsFolder.PerformLayout();
             cardAddons.ResumeLayout(false);
             cardAddons.PerformLayout();
             frmUrl.ResumeLayout(false);
@@ -945,6 +1002,11 @@
         private TextBox txtRaidFolder;
         private ThemedButton btnBrowseRaid;
         private Label lblRaidVersion;
+        private Label lblStatsFolder;
+        private InputFrame frmStatsFolder;
+        private TextBox txtStatsFolder;
+        private ThemedButton btnBrowseStats;
+        private Label lblStatsVersion;
         private CardPanel cardServer;
         private Label lblServerTitle;
         private Label lblUrl;

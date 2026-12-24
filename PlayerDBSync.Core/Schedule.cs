@@ -21,6 +21,9 @@ namespace PlayerDBSync
 
         // The PlayerDB ForSale folder (landforsale.dat, the housing board as last read) every 3 min.
         public static readonly TimeSpan ForSaleSyncInterval = TimeSpan.FromMinutes(3);
+
+        // The raidstats Players folder (raid members' stats) every 45 s.
+        public static readonly TimeSpan StatsSyncInterval = TimeSpan.FromSeconds(45);
         public static readonly TimeSpan IgnoreListInterval = TimeSpan.FromMinutes(15);
         public static readonly TimeSpan UploadInterval = TimeSpan.FromSeconds(30);
 
@@ -188,15 +191,14 @@ namespace PlayerDBSync
     ///  so a failing endpoint doesn't hold up the others. It's checked every <see cref="Schedule.SyncIntervalMin"/> to
     ///  <see cref="Schedule.SyncIntervalMax"/>, unless given an <paramref name="interval"/> of its own.
     /// </summary>
-    internal sealed class SyncJob(string name, bool inRaidsDb, string dataFolderName, string endpointPath,
+    internal sealed class SyncJob(string name, Addon addon, string dataFolderName, string endpointPath,
         Dictionary<string, SyncRecord> syncedFiles, Action<string> log, TimeSpan? interval = null, IEnumerable<string>? ignoredFiles = null)
         : TimedEvent(name, interval ?? Schedule.SyncIntervalMin, interval ?? Schedule.SyncIntervalMax)
     {
         public string Name { get; } = name;
 
-        /// <summary>True if the data folder is in the RaidsDB addon folder, false if in the PlayerDB one.</summary>
-        public bool InRaidsDb { get; } = inRaidsDb;
-        public string AddonName => InRaidsDb ? "RaidsDB" : "PlayerDB";
+        /// <summary>The addon whose folder the data folder is in.</summary>
+        public Addon Addon { get; } = addon;
         public string DataFolderName { get; } = dataFolderName;
         public string EndpointPath { get; } = endpointPath;
         public DatUploader Uploader { get; } = new(m => log($"{name}: {m}"), ignoredFiles);

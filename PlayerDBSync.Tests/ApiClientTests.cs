@@ -22,6 +22,7 @@ namespace PlayerDBSync.Tests
             { "/api/activity", [("blobdat", new[] { Blob, OtherBlob })] },
             { "/api/houses", [("blobdat", new[] { Blob, OtherBlob })] },
             { "/api/forsale", [("blobdat", Blob)] },
+            { "/api/stats", [("blobdat", new[] { Blob, OtherBlob })] },
             { "/api/regrades", [("blobdat", Blob)] },
             { "/api/raids", [("blobdat", new[] { Blob, OtherBlob })] },
             { "/api/inventory", [("blobdat", Blob)] },

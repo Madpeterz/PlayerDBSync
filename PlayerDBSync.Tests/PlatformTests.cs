@@ -266,8 +266,39 @@ namespace PlayerDBSync.Tests
             folder.Write("main.lua", "");
             Directory.CreateDirectory(Path.Combine(folder.Path, "Players"));
 
-            Assert.Equal(folder.Path, AddonFolders.FromPicked(Path.Combine(folder.Path, "Players"), AddonFolders.PlayerDbDataFolders));
-            Assert.Equal(folder.Path, AddonFolders.FromPicked(folder.Path, AddonFolders.PlayerDbDataFolders));
+            Assert.Equal(folder.Path, AddonFolders.FromPicked(Path.Combine(folder.Path, "Players"), AddonFolders.PlayerDb));
+            Assert.Equal(folder.Path, AddonFolders.FromPicked(folder.Path, AddonFolders.PlayerDb));
+        }
+
+        [Fact]
+        public void TellsTheRaidStatsFolderFromPlayerDbs()
+        {
+            // Both have main.lua and a Players folder; only raidstats has statlog.lua.
+            using var addons = new TempFolder();
+            var playerDb = Path.Combine(addons.Path, "PlayerDB");
+            Directory.CreateDirectory(Path.Combine(playerDb, "Players"));
+            File.WriteAllText(Path.Combine(playerDb, "main.lua"), "");
+            Assert.Equal("", AddonFolders.FindRaidStats(playerDb, ""));
+
+            var stats = Path.Combine(addons.Path, "raidstats");
+            Directory.CreateDirectory(Path.Combine(stats, "Players"));
+            File.WriteAllText(Path.Combine(stats, "main.lua"), "");
+            File.WriteAllText(Path.Combine(stats, "statlog.lua"), "");
+
+            Assert.True(AddonFolders.IsAddonFolder(stats, AddonFolders.RaidStats));
+            Assert.False(AddonFolders.IsAddonFolder(stats, AddonFolders.PlayerDb));
+            Assert.True(AddonFolders.IsAddonFolder(playerDb, AddonFolders.PlayerDb));
+            Assert.False(AddonFolders.IsAddonFolder(playerDb, AddonFolders.RaidStats));
+            Assert.StartsWith("This is the raidstats addon folder", AddonFolders.NotAddonMessage(stats, AddonFolders.PlayerDb));
+            Assert.Equal(stats, AddonFolders.FromPicked(Path.Combine(stats, "Players"), AddonFolders.RaidStats));
+
+            // The one beside the other addons is found, from either's folder.
+            Assert.Equal(stats, AddonFolders.FindRaidStats(playerDb, ""));
+            Assert.Equal(stats, AddonFolders.FindRaidStats("", playerDb + Path.DirectorySeparatorChar));
+            Assert.Equal("", AddonFolders.FindRaidStats("", ""));
+
+            // It can be synced on its own.
+            Assert.Null(AddonFolders.Check(new SyncInput("", "", "https://example.test", "12", "key", stats)));
         }
 
         [Fact]
@@ -281,6 +312,7 @@ namespace PlayerDBSync.Tests
             Assert.Null(AddonFolders.Check(ok));
             Assert.Equal(InputField.AddonFolder, AddonFolders.Check(ok with { AddonFolder = "" })!.Field);
             Assert.Equal(InputField.RaidFolder, AddonFolders.Check(ok with { RaidFolder = folder.Path })!.Field);
+            Assert.Equal(InputField.StatsFolder, AddonFolders.Check(ok with { StatsFolder = folder.Path })!.Field);
             Assert.Equal(InputField.Url, AddonFolders.Check(ok with { Url = "ftp://x" })!.Field);
             Assert.Equal(InputField.UserId, AddonFolders.Check(ok with { UserId = "0" })!.Field);
             Assert.Equal(InputField.ApiKey, AddonFolders.Check(ok with { ApiKey = "" })!.Field);

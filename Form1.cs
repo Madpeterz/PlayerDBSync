@@ -93,12 +93,13 @@ namespace PlayerDBSync
         }
 
         private SyncInput CurrentInput() =>
-            new(txtFolder.Text, txtRaidFolder.Text, txtUrl.Text, txtUserId.Text, txtApiKey.Text);
+            new(txtFolder.Text, txtRaidFolder.Text, txtUrl.Text, txtUserId.Text, txtApiKey.Text, txtStatsFolder.Text);
 
         private void Form1_Load(object? sender, EventArgs e)
         {
             txtFolder.Text = _settings.Folder;
             txtRaidFolder.Text = _settings.RaidFolder;
+            txtStatsFolder.Text = _settings.StatsFolder ?? AddonFolders.FindRaidStats(_settings.Folder, _settings.RaidFolder);
             txtUrl.Text = _settings.Url;
             txtUserId.Text = _settings.UserId;
             txtApiKey.Text = _settings.GetApiKey();
@@ -130,31 +131,39 @@ namespace PlayerDBSync
             int lookup = ++_versionLookup;
             var players = txtFolder.Text.Trim();
             var raid = txtRaidFolder.Text.Trim();
-            var (playersVersion, raidVersion) = await Task.Run(() => (
-                AddonVersion.Newest(players, AddonFolders.PlayerDbDataFolders),
-                AddonVersion.Newest(raid, AddonFolders.RaidsDbDataFolders)));
+            var stats = txtStatsFolder.Text.Trim();
+            var (playersVersion, raidVersion, statsVersion) = await Task.Run(() => (
+                AddonVersion.Newest(players, AddonFolders.PlayerDb.DataFolders),
+                AddonVersion.Newest(raid, AddonFolders.RaidsDb.DataFolders),
+                AddonVersion.Newest(stats, AddonFolders.RaidStats.DataFolders)));
             if (lookup == _versionLookup)
             {
                 lblPlayerVersion.Text = playersVersion ?? "";
                 lblRaidVersion.Text = raidVersion ?? "";
+                lblStatsVersion.Text = statsVersion ?? "";
             }
         }
 
         private void btnBrowse_Click(object? sender, EventArgs e)
         {
-            BrowseAddonFolder(txtFolder, "PlayerDB", AddonFolders.PlayerDbDataFolders, Platform.FolderPickerStart());
+            BrowseAddonFolder(txtFolder, AddonFolders.PlayerDb, Platform.FolderPickerStart());
         }
 
         private void btnBrowseRaid_Click(object? sender, EventArgs e)
         {
-            BrowseAddonFolder(txtRaidFolder, "RaidsDB", AddonFolders.RaidsDbDataFolders, "");
+            BrowseAddonFolder(txtRaidFolder, AddonFolders.RaidsDb, "");
         }
 
-        private void BrowseAddonFolder(TextBox box, string addonName, string[] dataFolders, string fallback)
+        private void btnBrowseStats_Click(object? sender, EventArgs e)
+        {
+            BrowseAddonFolder(txtStatsFolder, AddonFolders.RaidStats, "");
+        }
+
+        private void BrowseAddonFolder(TextBox box, Addon addon, string fallback)
         {
             using var dialog = new FolderBrowserDialog
             {
-                Description = $"Select the {addonName} addon folder (the one containing {AppSettings.AddonMarkerFile})",
+                Description = $"Select the {addon.Name} addon folder (the one containing {AppSettings.AddonMarkerFile})",
                 UseDescriptionForTitle = true,
                 SelectedPath = Directory.Exists(box.Text) ? box.Text : fallback,
             };
@@ -163,11 +172,11 @@ namespace PlayerDBSync
                 return;
             }
 
-            var path = AddonFolders.FromPicked(dialog.SelectedPath, dataFolders);
+            var path = AddonFolders.FromPicked(dialog.SelectedPath, addon);
             box.Text = path;
-            if (!AddonFolders.IsAddonFolder(path, dataFolders))
+            if (!AddonFolders.IsAddonFolder(path, addon))
             {
-                ShowError(AddonFolders.NotAddonMessage(path, addonName, dataFolders), box);
+                ShowError(AddonFolders.NotAddonMessage(path, addon), box);
             }
         }
 
@@ -214,6 +223,7 @@ namespace PlayerDBSync
         {
             InputField.AddonFolder => txtFolder,
             InputField.RaidFolder => txtRaidFolder,
+            InputField.StatsFolder => txtStatsFolder,
             InputField.Url => txtUrl,
             InputField.UserId => txtUserId,
             _ => txtApiKey,
@@ -419,7 +429,7 @@ namespace PlayerDBSync
             AddRow(tblUploads, InfoCell("From", Theme.Muted, Theme.Strong), InfoCell("Sent to", Theme.Muted, Theme.Strong), InfoCell("Every", Theme.Muted, Theme.Strong));
             foreach (var job in _engine.Jobs)
             {
-                AddRow(tblUploads, InfoCell($"{job.AddonName} {job.DataFolderName} folder"), InfoCell(job.EndpointPath, Theme.Muted, Theme.Mono), InfoCell(job.Every));
+                AddRow(tblUploads, InfoCell($"{job.Addon.Name} {job.DataFolderName} folder"), InfoCell(job.EndpointPath, Theme.Muted, Theme.Mono), InfoCell(job.Every));
             }
             AddRow(tblUploads, InfoCell("Raid screenshots"), InfoCell(RaidImageUploader.EndpointPath, Theme.Muted, Theme.Mono), InfoCell(Schedule.Every(Schedule.UploadInterval)));
             AddRow(tblUploads, InfoCell("Demo OCR screenshots"), InfoCell(DemoOcrUploader.EndpointPath, Theme.Muted, Theme.Mono), InfoCell(Schedule.Every(Schedule.UploadInterval)));
@@ -565,7 +575,7 @@ namespace PlayerDBSync
         }
 
         /// <summary>
-        ///  Moves the addons' *.dat files (Players, Houses, ForSale, Regrades, Inventory, Raids, Instances) to the Recycle Bin, so files saved by an
+        ///  Moves the addons' *.dat files (Players, Houses, ForSale, Regrades, Inventory, Raids, Instances, raidstats' Players) to the Recycle Bin, so files saved by an
         ///  addon version the server doesn't take stop failing every sync. Their sync records go too.
         /// </summary>
         private async void btnClearData_Click(object? sender, EventArgs e)
@@ -749,13 +759,14 @@ namespace PlayerDBSync
         private void SetInputsEnabled(bool enabled)
         {
             // Read-only rather than disabled, so the boxes keep the theme's colours (Windows greys out disabled ones).
-            foreach (var box in new[] { txtFolder, txtRaidFolder, txtUrl, txtUserId, txtApiKey })
+            foreach (var box in new[] { txtFolder, txtRaidFolder, txtStatsFolder, txtUrl, txtUserId, txtApiKey })
             {
                 box.ReadOnly = !enabled;
                 box.ForeColor = enabled ? Theme.Text : Theme.Muted;
             }
             btnBrowse.Enabled = enabled;
             btnBrowseRaid.Enabled = enabled;
+            btnBrowseStats.Enabled = enabled;
             btnClearData.Enabled = enabled;
             btnRebuild.Enabled = enabled;
         }

@@ -169,6 +169,54 @@ namespace PlayerDBSync.Tests
         }
 
         [Fact]
+        public async Task UploadsRaidStatsEvery45SecondsWithoutItsBookkeeping()
+        {
+            using var raidStats = new TempFolder();
+            raidStats.Write("main.lua", "");
+            raidStats.Write("statlog.lua", "");
+            var players = Path.Combine(raidStats.Path, "Players");
+            Directory.CreateDirectory(players);
+            File.WriteAllText(Path.Combine(players, "as.dat"), "{ Ashren = { normalized_health = \"170593\", addon_version = \"0.6.4\", }, }");
+            File.WriteAllText(Path.Combine(players, "_count.dat"), "{ players = \"1\", addon_version = \"0.6.4\", }");
+            File.WriteAllText(Path.Combine(players, "_files.dat"), "{ \"raidstats/Players/as.dat\", }");
+            StatusIs(() => FakePlayerDbServer.Status(true, "stats"));
+            var engine = Engine();
+
+            var (problem, firstRuns) = engine.Start(Input() with { StatsFolder = raidStats.Path }, false, false);
+            await firstRuns;
+
+            Assert.Null(problem);
+            var request = Assert.Single(_server.Requests, r => r.Path == "/api/stats");
+            Assert.Null(request.Rejection);
+            Assert.Contains("Ashren", Assert.Single(request.Blobs.Select(System.Text.Encoding.UTF8.GetString)));
+            // PlayerDB's Players folder has its own flag, which is off, and its own records.
+            Assert.DoesNotContain(_server.Requests, r => r.Path == "/api/players");
+            Assert.Empty(engine.Settings.SyncedFiles);
+            Assert.Equal(["as.dat"], engine.Settings.StatsSyncedFiles.Keys);
+            Assert.Equal(raidStats.Path, engine.Settings.StatsFolder);
+            Assert.Contains(_log, line => line == "Stats: watching " + players + " (checking every 45 s)");
+            Assert.Equal(TimeSpan.FromSeconds(45), engine.Jobs.Single(j => j.Name == "Stats").NextWait());
+        }
+
+        [Fact]
+        public async Task SendsNoStatsWithoutTheStatsFlag()
+        {
+            using var raidStats = new TempFolder();
+            raidStats.Write("main.lua", "");
+            raidStats.Write("statlog.lua", "");
+            Directory.CreateDirectory(Path.Combine(raidStats.Path, "Players"));
+            File.WriteAllText(Path.Combine(raidStats.Path, "Players", "as.dat"), "{ Ashren = { normalized_health = \"170593\", }, }");
+            StatusIs(() => FakePlayerDbServer.Status(true, "players"));
+            var engine = Engine();
+
+            var (_, firstRuns) = engine.Start(Input() with { StatsFolder = raidStats.Path }, false, false);
+            await firstRuns;
+
+            Assert.DoesNotContain(_server.Requests, r => r.Path == "/api/stats");
+            Assert.Contains(_log, line => line.StartsWith("Stats: off, your account doesn't have the Stats API flag"));
+        }
+
+        [Fact]
         public async Task UploadsRaidsDbInstancesToTheirOwnEndpoint()
         {
             var instances = Path.Combine(_raidsDb.Path, "Instances");

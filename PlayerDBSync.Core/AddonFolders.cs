@@ -1,46 +1,94 @@
 namespace PlayerDBSync
 {
     /// <summary>The settings as typed in, before they're checked.</summary>
-    internal sealed record SyncInput(string AddonFolder, string RaidFolder, string Url, string UserId, string ApiKey);
+    internal sealed record SyncInput(string AddonFolder, string RaidFolder, string Url, string UserId, string ApiKey, string StatsFolder = "")
+    {
+        /// <summary>The folder typed in for <paramref name="addon"/>; "" if none.</summary>
+        public string FolderOf(Addon addon) =>
+            (addon == AddonFolders.RaidsDb ? RaidFolder : addon == AddonFolders.RaidStats ? StatsFolder : AddonFolder).Trim();
+    }
+
+    /// <summary>
+    ///  An addon whose data is synced: the folders it keeps data in (each is synced if it's there) and, where main.lua and
+    ///  those could be another addon's, a file only it has.
+    /// </summary>
+    internal sealed record Addon(string Name, string[] DataFolders, string? OwnFile = null);
 
     /// <summary>The box a problem is in.</summary>
-    internal enum InputField { AddonFolder, RaidFolder, Url, UserId, ApiKey }
+    internal enum InputField { AddonFolder, RaidFolder, StatsFolder, Url, UserId, ApiKey }
 
     internal sealed record InputProblem(string Message, InputField Field);
 
     /// <summary>Recognising the addons' folders, and checking the settings that name them.</summary>
     internal static class AddonFolders
     {
-        // The PlayerDB addon keeps players, their activity (from 4.0.0), houses, houses for sale, regrades (once RegradeDB) and inventory side by side;
-        // each is synced if its folder is there.
-        public static readonly string[] PlayerDbDataFolders =
-            [AppSettings.PlayersFolder, AppSettings.ActivityFolder, AppSettings.HousesFolder, AppSettings.ForSaleFolder, AppSettings.RegradesFolder, AppSettings.InventoryFolder];
+        // The PlayerDB addon keeps players, their activity (from 4.0.0), houses, houses for sale, regrades (once RegradeDB) and inventory side by side.
+        public static readonly Addon PlayerDb = new("PlayerDB",
+            [AppSettings.PlayersFolder, AppSettings.ActivityFolder, AppSettings.HousesFolder, AppSettings.ForSaleFolder, AppSettings.RegradesFolder, AppSettings.InventoryFolder]);
 
-        // RaidsDB keeps raids and (from 1.4.0) instances side by side; each is synced if its folder is there.
-        public static readonly string[] RaidsDbDataFolders = [AppSettings.RaidsFolder, AppSettings.InstancesFolder];
+        // RaidsDB keeps raids and (from 1.4.0) instances side by side.
+        public static readonly Addon RaidsDb = new("RaidsDB", [AppSettings.RaidsFolder, AppSettings.InstancesFolder]);
 
-        /// <summary>True if <paramref name="path"/> has the addon marker file and at least one of <paramref name="dataFolders"/>.</summary>
-        public static bool IsAddonFolder(string path, params string[] dataFolders) =>
-            File.Exists(Path.Combine(path, AppSettings.AddonMarkerFile)) && dataFolders.Any(d => Directory.Exists(Path.Combine(path, d)));
+        // raidstats logs raid members' stats in a Players folder, as PlayerDB does its players; statlog.lua tells them apart.
+        public static readonly Addon RaidStats = new("raidstats", [AppSettings.PlayersFolder], OwnFile: "statlog.lua");
+
+        private static readonly Addon[] All = [PlayerDb, RaidsDb, RaidStats];
+
+        /// <summary>
+        ///  True if <paramref name="path"/> has the addon marker file, at least one of <paramref name="addon"/>'s data folders
+        ///  and its own file (if it has one), and isn't another addon's folder.
+        /// </summary>
+        public static bool IsAddonFolder(string path, Addon addon) =>
+            File.Exists(Path.Combine(path, AppSettings.AddonMarkerFile))
+            && addon.DataFolders.Any(d => Directory.Exists(Path.Combine(path, d)))
+            && (addon.OwnFile == null || File.Exists(Path.Combine(path, addon.OwnFile)))
+            && OtherAddon(path, addon) == null;
+
+        /// <summary>The addon other than <paramref name="addon"/> whose own file is in <paramref name="path"/>, if any.</summary>
+        private static Addon? OtherAddon(string path, Addon addon) =>
+            All.FirstOrDefault(a => a != addon && a.OwnFile != null && File.Exists(Path.Combine(path, a.OwnFile)));
+
+        /// <summary>
+        ///  The raidstats folder beside the PlayerDB or RaidsDB one (the game keeps every addon in one folder), to fill in
+        ///  while none was ever set; "" if there is none.
+        /// </summary>
+        public static string FindRaidStats(params string[] addonFolders)
+        {
+            foreach (var folder in addonFolders)
+            {
+                var parent = Path.GetDirectoryName(folder.Trim().TrimEnd('\\', '/'));
+                if (string.IsNullOrEmpty(parent))
+                {
+                    continue;
+                }
+                var path = Path.Combine(parent, RaidStats.Name);
+                if (IsAddonFolder(path, RaidStats))
+                {
+                    return path;
+                }
+            }
+            return "";
+        }
 
         /// <summary>The data folder to sync, or "" (skipped) when no addon folder is set or it hasn't that folder yet.</summary>
         public static string DataFolder(string addonFolder, string dataFolder) =>
             addonFolder.Length > 0 && Directory.Exists(Path.Combine(addonFolder, dataFolder)) ? Path.Combine(addonFolder, dataFolder) : "";
 
-        public static string NotAddonMessage(string path, string addonName, string[] dataFolders) =>
-            $"This doesn't look like the {addonName} addon folder:\n{path}\n\nIt should contain {AppSettings.AddonMarkerFile} and " +
-            (dataFolders.Length == 1 ? $"a {dataFolders[0]} folder." : $"a {string.Join(", ", dataFolders[..^1])} or {dataFolders[^1]} folder.");
+        public static string NotAddonMessage(string path, Addon addon) => OtherAddon(path, addon) is { } other
+            ? $"This is the {other.Name} addon folder:\n{path}\n\nPick the {addon.Name} one here."
+            : $"This doesn't look like the {addon.Name} addon folder:\n{path}\n\nIt should contain {AppSettings.AddonMarkerFile}{(addon.OwnFile == null ? "" : $", {addon.OwnFile}")} and " +
+            (addon.DataFolders.Length == 1 ? $"a {addon.DataFolders[0]} folder." : $"a {string.Join(", ", addon.DataFolders[..^1])} or {addon.DataFolders[^1]} folder.");
 
         /// <summary>
         ///  The addon folder for a <paramref name="picked"/> one. Picking the data folder itself is an easy slip; the
         ///  addon folder above it is used then.
         /// </summary>
-        public static string FromPicked(string picked, string[] dataFolders)
+        public static string FromPicked(string picked, Addon addon)
         {
             var parent = Path.GetDirectoryName(picked);
-            return !IsAddonFolder(picked, dataFolders)
-                && dataFolders.Contains(Path.GetFileName(picked), StringComparer.OrdinalIgnoreCase)
-                && parent != null && IsAddonFolder(parent, dataFolders)
+            return !IsAddonFolder(picked, addon)
+                && addon.DataFolders.Contains(Path.GetFileName(picked), StringComparer.OrdinalIgnoreCase)
+                && parent != null && IsAddonFolder(parent, addon)
                 ? parent
                 : picked;
         }
@@ -48,20 +96,18 @@ namespace PlayerDBSync
         /// <summary>The first thing wrong with the settings, and the box to fix it in; null if there's nothing.</summary>
         public static InputProblem? Check(SyncInput input)
         {
-            // Either folder may be left empty to skip that sync, but not both.
-            var playersFolder = input.AddonFolder.Trim();
-            var raidFolder = input.RaidFolder.Trim();
-            if (playersFolder.Length == 0 && raidFolder.Length == 0)
+            // Any folder may be left empty to skip that sync, but not all of them.
+            if (All.All(addon => input.FolderOf(addon).Length == 0))
             {
-                return new("Select a PlayerDB or RaidsDB addon folder to sync.", InputField.AddonFolder);
+                return new("Select a PlayerDB, RaidsDB or raidstats addon folder to sync.", InputField.AddonFolder);
             }
-            if (playersFolder.Length > 0 && !IsAddonFolder(playersFolder, PlayerDbDataFolders))
+            foreach (var (addon, field) in new[] { (PlayerDb, InputField.AddonFolder), (RaidsDb, InputField.RaidFolder), (RaidStats, InputField.StatsFolder) })
             {
-                return new(NotAddonMessage(playersFolder, "PlayerDB", PlayerDbDataFolders), InputField.AddonFolder);
-            }
-            if (raidFolder.Length > 0 && !IsAddonFolder(raidFolder, RaidsDbDataFolders))
-            {
-                return new(NotAddonMessage(raidFolder, "RaidsDB", RaidsDbDataFolders), InputField.RaidFolder);
+                var folder = input.FolderOf(addon);
+                if (folder.Length > 0 && !IsAddonFolder(folder, addon))
+                {
+                    return new(NotAddonMessage(folder, addon), field);
+                }
             }
 
             if (!IsWebAddress(AppSettings.NormalizeBaseUrl(input.Url)))

@@ -40,6 +40,12 @@ namespace PlayerDBSync
         /// </summary>
         public string Folder { get; set; } = Platform.DefaultAddonFolder;
         public string RaidFolder { get; set; } = "";
+
+        /// <summary>
+        ///  The raidstats addon folder, with its Players; "" to skip it. Null until it's first saved: the one beside the
+        ///  other addons is offered then (<see cref="AddonFolders.FindRaidStats"/>).
+        /// </summary>
+        public string? StatsFolder { get; set; }
         public string Url { get; set; } = DefaultUrl;
         public string UserId { get; set; } = "";
         public string ProtectedApiKey { get; set; } = "";
@@ -91,6 +97,10 @@ namespace PlayerDBSync
         public Dictionary<string, SyncRecord> InstanceSyncedFiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public string InstanceSyncTarget { get; set; } = "";
 
+        /// <summary>As <see cref="SyncedFiles"/>/<see cref="SyncTarget"/>, for the raidstats Players folder.</summary>
+        public Dictionary<string, SyncRecord> StatsSyncedFiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public string StatsSyncTarget { get; set; } = "";
+
         /// <summary>Legacy (hash-only) form of <see cref="SyncedFiles"/>; read for migration, never written.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, string>? UploadedHashes { get; set; }
@@ -122,6 +132,7 @@ namespace PlayerDBSync
                         settings.InventorySyncedFiles = new(settings.InventorySyncedFiles, StringComparer.OrdinalIgnoreCase);
                         settings.RaidSyncedFiles = new(settings.RaidSyncedFiles, StringComparer.OrdinalIgnoreCase);
                         settings.InstanceSyncedFiles = new(settings.InstanceSyncedFiles, StringComparer.OrdinalIgnoreCase);
+                        settings.StatsSyncedFiles = new(settings.StatsSyncedFiles, StringComparer.OrdinalIgnoreCase);
                         if (settings.UploadedHashes != null)
                         {
                             // Size/time unknown, so the first scan re-hashes these once but won't re-upload them.

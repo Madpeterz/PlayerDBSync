@@ -37,6 +37,7 @@ namespace PlayerDBSync
         private readonly SyncJob _inventory;
         private readonly SyncJob _raids;
         private readonly SyncJob _instances;
+        private readonly SyncJob _stats;
         private CancellationTokenSource? _cts;
 
         // While RaidsDB is synced: the raid item ignore list, downloaded every IgnoreListInterval, and the raid
@@ -98,15 +99,16 @@ namespace PlayerDBSync
             _demoOcrOn = settings.DemoOcrScreenshots;
             _demoOcrSize = DemoOcr.SizeFrom(settings.DemoOcrSize);
 
-            _players = new SyncJob("Players", inRaidsDb: false, AppSettings.PlayersFolder, "/api/players", settings.SyncedFiles, Log) { Scope = ApiScope.Players };
-            _activity = new SyncJob("Activity", inRaidsDb: false, AppSettings.ActivityFolder, "/api/activity", settings.ActivitySyncedFiles, Log) { Scope = ApiScope.Players };
-            _houses = new SyncJob("Houses", inRaidsDb: false, AppSettings.HousesFolder, "/api/houses", settings.HouseSyncedFiles, Log, Schedule.HouseSyncInterval) { Scope = ApiScope.Houses };
-            _forSale = new SyncJob("For sale", inRaidsDb: false, AppSettings.ForSaleFolder, "/api/forsale", settings.ForSaleSyncedFiles, Log, Schedule.ForSaleSyncInterval,
+            _players = new SyncJob("Players", AddonFolders.PlayerDb, AppSettings.PlayersFolder, "/api/players", settings.SyncedFiles, Log) { Scope = ApiScope.Players };
+            _activity = new SyncJob("Activity", AddonFolders.PlayerDb, AppSettings.ActivityFolder, "/api/activity", settings.ActivitySyncedFiles, Log) { Scope = ApiScope.Players };
+            _houses = new SyncJob("Houses", AddonFolders.PlayerDb, AppSettings.HousesFolder, "/api/houses", settings.HouseSyncedFiles, Log, Schedule.HouseSyncInterval) { Scope = ApiScope.Houses };
+            _forSale = new SyncJob("For sale", AddonFolders.PlayerDb, AppSettings.ForSaleFolder, "/api/forsale", settings.ForSaleSyncedFiles, Log, Schedule.ForSaleSyncInterval,
                 ForSaleDebugFiles) { Scope = ApiScope.ForSale };
-            _regrades = new SyncJob("Regrades", inRaidsDb: false, AppSettings.RegradesFolder, "/api/regrades", settings.RegradeSyncedFiles, Log) { Scope = ApiScope.Regrades };
-            _inventory = new SyncJob("Inventory", inRaidsDb: false, AppSettings.InventoryFolder, "/api/inventory", settings.InventorySyncedFiles, Log) { Scope = ApiScope.Inventory };
-            _raids = new SyncJob("Raids", inRaidsDb: true, AppSettings.RaidsFolder, "/api/raids", settings.RaidSyncedFiles, Log) { Scope = ApiScope.Raids };
-            _instances = new SyncJob("Instances", inRaidsDb: true, AppSettings.InstancesFolder, "/api/instances", settings.InstanceSyncedFiles, Log) { Scope = ApiScope.Instances };
+            _regrades = new SyncJob("Regrades", AddonFolders.PlayerDb, AppSettings.RegradesFolder, "/api/regrades", settings.RegradeSyncedFiles, Log) { Scope = ApiScope.Regrades };
+            _inventory = new SyncJob("Inventory", AddonFolders.PlayerDb, AppSettings.InventoryFolder, "/api/inventory", settings.InventorySyncedFiles, Log) { Scope = ApiScope.Inventory };
+            _raids = new SyncJob("Raids", AddonFolders.RaidsDb, AppSettings.RaidsFolder, "/api/raids", settings.RaidSyncedFiles, Log) { Scope = ApiScope.Raids };
+            _instances = new SyncJob("Instances", AddonFolders.RaidsDb, AppSettings.InstancesFolder, "/api/instances", settings.InstanceSyncedFiles, Log) { Scope = ApiScope.Instances };
+            _stats = new SyncJob("Stats", AddonFolders.RaidStats, AppSettings.PlayersFolder, "/api/stats", settings.StatsSyncedFiles, Log, Schedule.StatsSyncInterval) { Scope = ApiScope.Stats };
 
             _imageUploader = new RaidImageUploader(m => Log($"Screenshots: {m}"));
             _demoOcrUploader = new DemoOcrUploader(m => Log($"Demo OCR: {m}"));
@@ -127,7 +129,7 @@ namespace PlayerDBSync
         /// <summary>True from <see cref="Start"/> until <see cref="Stop"/>.</summary>
         public bool Syncing => _cts != null;
 
-        public IReadOnlyList<SyncJob> Jobs => [_players, _activity, _houses, _forSale, _regrades, _inventory, _raids, _instances];
+        public IReadOnlyList<SyncJob> Jobs => [_players, _activity, _houses, _forSale, _regrades, _inventory, _raids, _instances, _stats];
 
         public IReadOnlyList<PeriodicTask> Tasks => [_ignoreList, _imageUploads, _demoOcrUploads, _apiAccess];
 
@@ -178,6 +180,7 @@ namespace PlayerDBSync
         {
             _settings.Folder = input.AddonFolder.Trim();
             _settings.RaidFolder = input.RaidFolder.Trim();
+            _settings.StatsFolder = input.StatsFolder.Trim();
             _settings.Url = input.Url.Trim();
             _settings.UserId = input.UserId.Trim();
             _settings.SetApiKey(input.ApiKey);
@@ -242,12 +245,12 @@ namespace PlayerDBSync
             input = input with { Url = url };
             foreach (var job in Jobs)
             {
-                var addonFolder = (job.InRaidsDb ? input.RaidFolder : input.AddonFolder).Trim();
+                var addonFolder = input.FolderOf(job.Addon);
                 job.Folder = AddonFolders.DataFolder(addonFolder, job.DataFolderName);
                 job.Url = url + job.EndpointPath;
                 if (addonFolder.Length > 0 && !job.Available)
                 {
-                    Log($"{job.Name}: skipped, the {job.AddonName} addon has no {job.DataFolderName} folder yet (stop and start again once it has)");
+                    Log($"{job.Name}: skipped, the {job.Addon.Name} addon has no {job.DataFolderName} folder yet (stop and start again once it has)");
                 }
             }
             _demosFolder = AddonFolders.DataFolder(input.AddonFolder.Trim(), AppSettings.DemosFolder);
@@ -267,6 +270,7 @@ namespace PlayerDBSync
             _settings.InventorySyncTarget = Retarget(_inventory, _settings.InventorySyncTarget);
             _settings.RaidSyncTarget = Retarget(_raids, _settings.RaidSyncTarget);
             _settings.InstanceSyncTarget = Retarget(_instances, _settings.InstanceSyncTarget);
+            _settings.StatsSyncTarget = Retarget(_stats, _settings.StatsSyncTarget);
 
             // Asked for again first thing (FirstRunsAsync): until then everything is allowed.
             _access = ApiAccess.Unknown;
@@ -615,7 +619,7 @@ namespace PlayerDBSync
         {
             job.Failed(error);
 
-            // A sync's wait (30–45 s, 8 s for houses or 3 min for houses for sale), doubled for each failure in a row, up to 30 min.
+            // A sync's wait (30–45 s, 8 s for houses, 3 min for houses for sale or 45 s for stats), doubled for each failure in a row, up to 30 min.
             var delay = job.NextWait() * Math.Pow(2, Math.Min(job.FailureCount - 1, 10));
             if (delay > Schedule.MaxBackoff)
             {
@@ -863,11 +867,11 @@ namespace PlayerDBSync
         // ---- clearing the addons' data ----
 
         /// <summary>
-        ///  The *.dat files in each addon data folder that exists (Players, Activity, Houses, ForSale, Regrades, Inventory, Raids, Instances), for
+        ///  The *.dat files in each addon data folder that exists (Players, Activity, Houses, ForSale, Regrades, Inventory, Raids, Instances, and raidstats' Players), for
         ///  <see cref="Clear"/> to move to the Recycle Bin or Trash; not the addon's file index (<see cref="DatUploader.IndexFile"/>).
         /// </summary>
         public List<ClearFolder> PlanClear(SyncInput input) => Jobs
-            .Select(job => (Job: job, Path: AddonFolders.DataFolder((job.InRaidsDb ? input.RaidFolder : input.AddonFolder).Trim(), job.DataFolderName)))
+            .Select(job => (Job: job, Path: AddonFolders.DataFolder(input.FolderOf(job.Addon), job.DataFolderName)))
             .Where(f => f.Path.Length > 0)
             .Select(f => new ClearFolder(f.Job, f.Path, Directory.GetFiles(f.Path, "*.dat", SearchOption.TopDirectoryOnly)
                 .Where(path => !string.Equals(Path.GetFileName(path), DatUploader.IndexFile, StringComparison.OrdinalIgnoreCase))
